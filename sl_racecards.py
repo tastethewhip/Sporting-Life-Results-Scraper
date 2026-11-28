@@ -9,6 +9,8 @@ Examples:
     python sl_racecards.py                        # today's cards
     python sl_racecards.py --tomorrow --uk-ire
     python sl_racecards.py --date 2026-10-22
+    python sl_racecards.py --saved "Tomorrow's Racecards - Horse Racing - Sporting Life.html" --uk-ire
+    python sl_racecards.py --race-url https://www.sportinglife.com/racing/racecards/2026-10-25/aintree/racecard/945188/little-lights-loop-conditional-jockeys-handicap-hurdle --uk-ire
 """
 
 import argparse
@@ -61,13 +63,37 @@ def card_path(day):
     return f"/racing/racecards/{day.isoformat()}"
 
 
-def day_races(client, day, uk_ire_only):
-    """Yield (meeting_summary, race_summary) for every race on the day's racecards."""
-    pp = client.page_props(card_path(day))
+# A link to one race in a racecards page saved from the browser (free or Racecard Plus).
+SAVED_RACE_RE = re.compile(
+    r"/racing/racecards/(\d{4}-\d\d-\d\d)/([a-z0-9-]+)/racecard(?:-plus)?/(\d+)/([a-z0-9-]+)")
+
+
+def saved_race_paths(source):
+    """{date: free racecard path of one race that day} from a page saved from the browser, or
+    from a race's address (copied from the browser) given instead of a file.
+
+    The site sends the scraper's Tomorrow and later index pages back to today's, but a race page
+    is served for any day and lists every meeting on its day, so one race link stands in for the
+    index."""
+    source = str(source).strip()
+    is_link = SAVED_RACE_RE.search(source) or re.match(r"(https?://|www\.)", source)
+    text = source if is_link else Path(source).read_text(encoding="utf-8", errors="replace")
+    out = {}
+    for d, course, race_id, slug in SAVED_RACE_RE.findall(text):
+        out.setdefault(d, f"/racing/racecards/{d}/{course}/racecard/{race_id}/{slug}")
+    return out
+
+
+def day_races(client, day, uk_ire_only, index=None):
+    """Yield (meeting_summary, race_summary) for every race on the day's racecards.
+
+    index: a page to read the day's meetings from instead of the day's index page."""
+    pp = client.page_props(index or card_path(day))
     for meeting in pp.get("meetings") or []:
         ms = meeting["meeting_summary"]
         if ms.get("date") != day.isoformat():
-            log.warning("%s: site returned cards for %s", day, ms.get("date"))
+            log.warning("%s: site returned cards for %s (save the day's racecards page from a "
+                        "browser and use --saved)", day, ms.get("date"))
             return
         country = ms["course"].get("country", {}).get("long_name", "")
         if uk_ire_only and country not in UK_IRE:
@@ -263,6 +289,13 @@ def parse_args(argv):
     g = p.add_mutually_exclusive_group()
     g.add_argument("--tomorrow", action="store_true", help="tomorrow's cards (default: today)")
     g.add_argument("--date", type=date.fromisoformat, help="a date up to about 6 days ahead")
+    src = p.add_mutually_exclusive_group()
+    src.add_argument("--saved", type=Path, metavar="HTML",
+                     help="racecards page saved from a browser, for days the site won't serve the "
+                          "scraper (default day: the latest one it has races for)")
+    src.add_argument("--race-url", dest="saved", metavar="URL",
+                     help="instead of --saved: the address of any one race on the day, copied from "
+                          "a browser (default day: that race's)")
     p.add_argument("--uk-ire", action="store_true", help="only UK and Irish meetings")
     p.add_argument("--out", type=Path, default=Path("data"), help="output directory (default: data)")
     p.add_argument("--delay", type=float, default=1.0, help="seconds between requests (default: 1.0)")
@@ -270,23 +303,42 @@ def parse_args(argv):
                    help="skip fetching sire/dam/damsire (one extra request per new horse)")
     p.add_argument("-v", "--verbose", action="store_true")
     a = p.parse_args(argv)
-    a.day = a.date or date.today() + timedelta(days=1 if a.tomorrow else 0)
+    if a.saved and not (a.date or a.tomorrow):
+        try:
+            days = saved_race_paths(a.saved)
+        except OSError as e:
+            p.error(f"can't read {a.saved}: {e.strerror}")
+        if not days:
+            p.error(f"no race links in {a.saved} (a race address looks like "
+                    f"{sl_results.BASE}/racing/racecards/<date>/<course>/racecard/<id>/<race-name>)")
+        a.day = date.fromisoformat(max(days))
+    else:
+        a.day = a.date or date.today() + timedelta(days=1 if a.tomorrow else 0)
     return a
 
 
-def scrape(day, out, uk_ire=False, delay=1.0, breeding=True, on_race=None, on_progress=None, stop=None):
+def scrape(day, out, uk_ire=False, delay=1.0, breeding=True, on_race=None, on_progress=None, stop=None,
+           saved=None):
     """Scrape one day's racecards into cards_races_/cards_runners_ CSVs; return their paths.
 
     on_race(race_row, runner_rows) is called per race, on_progress(index, total) before each
-    race, and scraping stops early if stop (a threading.Event) gets set.
+    race, and scraping stops early if stop (a threading.Event) gets set. saved: a racecards page
+    saved from a browser, or a race's address, to find the day's meetings when the site won't
+    serve its index page.
     """
+    index = None
+    if saved:
+        index = saved_race_paths(saved).get(day.isoformat())
+        if not index:
+            raise ValueError(f"{saved} has no races for {day}")
+        log.info("%s: meetings from %s", day, index)
     client = Client(delay=delay)
     raw_dir = out / "raw"
     out.mkdir(parents=True, exist_ok=True)
     races_path = out / f"cards_races_{day}.csv"
     runners_path = out / f"cards_runners_{day}.csv"
 
-    summaries = list(day_races(client, day, uk_ire))
+    summaries = list(day_races(client, day, uk_ire, index))
     log.info("%s: %d races", day, len(summaries))
     n_races = n_runners = 0
     with open(races_path, "w", newline="") as fr, open(runners_path, "w", newline="") as fu:
@@ -337,7 +389,7 @@ def main(argv=None):
     a = parse_args(argv)
     logging.basicConfig(level=logging.DEBUG if a.verbose else logging.INFO,
                         format="%(asctime)s %(levelname)s %(message)s", datefmt="%H:%M:%S")
-    scrape(a.day, a.out, uk_ire=a.uk_ire, delay=a.delay, breeding=a.breeding)
+    scrape(a.day, a.out, uk_ire=a.uk_ire, delay=a.delay, breeding=a.breeding, saved=a.saved)
 
 
 if __name__ == "__main__":

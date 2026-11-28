@@ -1,115 +1,104 @@
-# Sporting Life results scraper
+# Sporting Life Results Scraper 3.0.0
 
-Scrapes UK/IRE (and international) horse racing results from sportinglife.com.
-History goes back to about 2004–05. Also scrapes racecards for today, tomorrow and a few days ahead.
+Scrapes UK/IRE (and international) horse racing results and racecards from sportinglife.com
+(results go back to about February 2005), keeps a big Racing Post-style results file
+(**raceform.csv**) up to date, picks probable winners from it, and has tools for joining,
+converting and viewing CSV, SQLite and Parquet files.
 
-## Setup
+Everything runs from one window, `gui.py`. Press **F1** in any tab for its help.
 
-Copy these files into one folder:
+## What you need
 
-- `gui.py`, `sl_results.py`, `export_dialog.py`, `export_config.json`
-- `racecards_gui.py`, `sl_racecards.py`
-- `join_csv_gui.py`, `join_csv_files.py`, `csvtotable_gui.py`, `raceform_tk.py`
-- `requirements.txt`
-- optional: `.schema` (a hidden file; the CSV → SQLite tab picks it up automatically) and `data/`
-  (earlier scrapes and the download cache)
+- **Python 3.14** (tested with 3.14.3) with **Tk**. Check with `python -c "import tkinter"`.
+  On Ubuntu/Debian install `tk-dev` *before* building a pyenv Python, or use
+  `sudo apt install python3-tk` with the system Python.
+- The packages in `requirements.txt`.
+- Your own **raceform.csv** (see below). It is not included in this pack.
 
-Python needs Tk. On Ubuntu/Debian, install `tk-dev` *before* building a pyenv Python (or use
-`sudo apt install python3-tk` with the system Python). Check with `python -c "import tkinter"`.
+## Install
 
-With pyenv and pyenv-virtualenv:
+Unzip the pack into a folder (e.g. `~/atrs`), then either use pyenv and pyenv-virtualenv:
 
-    sudo apt install tk-dev                 # only if building a new pyenv Python
     pyenv install 3.14.3                    # skip if already installed
     pyenv virtualenv 3.14.3 atrs
     cd ~/atrs
     pyenv local atrs                        # writes .python-version
     pip install -r requirements.txt
 
-Without pyenv, a plain venv works too:
+or a plain venv:
 
+    cd ~/atrs
     python3 -m venv .venv
-    source .venv/bin/activate
+    source .venv/bin/activate               # Windows: .venv\Scripts\activate
     pip install -r requirements.txt
+
+## Your raceform.csv
+
+Put your results file here (the folder is already in the pack):
+
+    raceform/form_2015-present/form_2015-present/raceform.csv
+
+It uses the 37 Racing Post (rpscrape) columns:
+`date,course,race_id,off,race_name,type,class,pattern,rating_band,age_band,sex_rest,dist,going,ran,num,pos,draw,ovr_btn,btn,horse,age,sex,wgt,hg,time,sp,jockey,trainer,prize,or,rpr,ts,sire,dam,damsire,owner,comment`
+
+If you don't have one, a full copy (2015 onwards, plus 1988–2014 archives) is on Kaggle:
+<https://www.kaggle.com/datasets/deltaromeo/horse-racing-results-ukireland-2015-2025>.
+**Add to raceform.csv** on the Scrape results tab then keeps it up to date. The Probable winners
+tab and the other tools also let you browse to a file somewhere else.
 
 ## Run
 
-    cd ~/atrs                 # pyenv auto-selects the `atrs` virtualenv
-    python gui.py             # GUI
-    python raceform_tk.py [file.csv | file.db]                         # CSV/SQLite browser on its own
-    python sl_results.py --from 2026-10-01 --to 2026-10-07 --uk-ire   # CLI
-    python racecards_gui.py                                            # Racecards on their own
-    python sl_racecards.py --tomorrow --uk-ire                         # racecards CLI (or --date)
+    python gui.py                                                      # everything
+    python sl_results.py --from 2026-10-01 --to 2026-10-07 --uk-ire    # results, command line
+    python sl_racecards.py --tomorrow --uk-ire                         # racecards, command line (or --date)
+    python winners_cli.py --races data/cards_races_<date>.csv          # probable winners, command line
+    python live_winners.py                                             # today's winners, auto-refreshing
+    python raceform_tk.py [file.csv | file.db]                         # CSV/SQLite viewer on its own
 
-To activate the env outside this folder, run `pyenv activate atrs`. This needs
-`eval "$(pyenv virtualenv-init -)"` in `~/.bashrc`; an alias such as `alias atrs='pyenv activate atrs'`
-makes it shorter. Leave it with `pyenv deactivate`.
+## The tabs
 
-## GUI
+- **Scrape results**: download results for a date range, watch replays, export CSV, add them to
+  raceform.csv and fill in missing times and late comments.
+- **Racecards**: today's or a coming day's racecards, with runners, forecasts, Spotlight and form.
+- **Probable winners**: ranks each race's runners with a model fitted to raceform.csv, and checks
+  the picks against the results afterwards.
+- **Join CSV files**: stack CSV files into one, or append them to an existing file.
+- **CSV to table**: turn a CSV into a searchable, sortable web page (csvtotable).
+- **Convert data**: convert between CSV, SQLite and Parquet, and preview files.
+- **Parquet viewer**: browse, filter and export Parquet files.
+- **CSV Viewer**: page through huge CSV files such as raceform.csv.
+- **SQLite Viewer**: browse SQLite tables or run SQL.
+- **CSV → SQLite**: load a CSV into a SQLite database using a schema file (`.schema` is
+  raceform's table and is picked up automatically).
 
-`gui.py` has seven tabs: **Scrape results** (below), **Racecards** (see further down), **Join CSV files** (combine several CSVs,
-keeping the first file's header; warns if headers differ), **CSV to table** (turn a CSV into a
-styled HTML table with csvtotable), and the three raceform tabs from `raceform_tk.py`:
-**CSV Viewer** (page through very large CSVs), **SQLite Viewer** (browse tables or run SQL) and
-**CSV → SQLite** (build a database from a CSV using `.schema`). `join_csv_gui.py`,
-`csvtotable_gui.py` and `raceform_tk.py` still run on their own.
+Untick tabs in the **View** menu to hide the ones you don't use; **Help → Help contents** has a
+page for every tab plus a suggested **Daily routine**.
 
-1. Pick a date range (or use Today / Yesterday / Last 7 / Last 30 days) and click **Scrape**.
-2. Click a race to see its full result underneath. Click a column heading to sort.
-3. Click **Export CSV…** and choose:
-   - **Runners**: one row per horse (race details can be included as columns), or **Races**: one row per race.
-   - Tick or untick columns, reorder them (Top/Up/Down/Bottom), and rename headers.
-   - Blank columns (5 by default; use **Add blank** / **Remove** to change how many) export as empty
-     cells, so the CSV can line up with other spreadsheets. Move them where you need gaps; their
-     headers can be left empty or named.
-   - Your column setup is saved in `export_config.json` and reused next time.
+## Files
 
-Each scrape also writes full `races_*.csv` / `runners_*.csv` dumps to the output folder.
-Raw race JSON is cached in `<output>/raw/`, so rescraping the same dates is quick.
-Requests are spaced at least 0.5 s apart (1 s by default) to go easy on the site.
+| File | What it is |
+| --- | --- |
+| `gui.py` | the main window |
+| `sl_results.py`, `sl_racecards.py` | Sporting Life results / racecards scrapers (also command line) |
+| `racecards_gui.py`, `winners_gui.py`, `join_csv_gui.py`, `csvtotable_gui.py`, `convert_gui.py`, `parquet_viewer_gui.py`, `raceform_tk.py` | the tabs (most also run on their own) |
+| `form_model.py`, `winners_cli.py` | the probable winners model and its command line |
+| `raceform_fill.py`, `join_csv_files.py` | adding to and filling in raceform.csv |
+| `export_dialog.py`, `export_config.json` | the Export CSV column chooser and its saved layouts (incl. **RP layout**) |
+| `help_window.py`, `version.py` | the help window and the version number |
+| `live_winners.py` | small stand-alone window of today's winners |
+| `.schema` | raceform's SQLite table definition (a hidden file) |
+| `data/` | scrapes, racecards, picks and the download cache go here |
 
-## Racecards
+Settings are remembered in `~/.config/atrs/`, `~/.csvtotable_gui.json` and `export_config.json`.
 
-1. Pick a day (Today, Tomorrow or up to 6 days ahead) and click **Scrape**. Untick **UK & Ireland only**
-   for overseas meetings; **Get sire/dam** adds breeding as for results (cached in `<output>/raw/horses/`).
-2. Click a race to see its runners, plus the betting forecast, prizes, Spotlight verdict and last year's
-   winner on the right. Click a runner for its comment, career record and last 3 runs.
-3. Use **Show** to list one course only. **Export CSV…** opens the same column chooser as results
-   (its setup is saved separately), for **all races shown** or **selected races only**
-   (Ctrl/Shift-click races to pick several).
+## Notes
 
-Runner fields include cloth, draw, age, sex, colour, form, days since last run, weight, headgear (and
-first-time headgear), OR, jockey and claim, trainer, owner, the site's odds, forecast odds, best
-bookmaker price, Timeform stars, Sporting Life's 1-2-3 rating, Spotlight pick, C/D/BF stats, career
-runs/wins/places, the Spotlight comment and `last1_*`..`last3_*` details of recent runs (untick by
-default). Each scrape also writes `cards_races_<date>.csv` / `cards_runners_<date>.csv` to the output
-folder. Cards change up to the off (non-runners, prices), so they are not cached: rescrape for
-fresh data.
+- Requests to Sporting Life are spaced at least 0.5 s apart (1 s by default). Downloaded race
+  pages are cached in `data/raw/`, so rescraping the same dates is quick.
+- `race_id` is Sporting Life's id, not Racing Post's; horse names from Sporting Life have no
+  country suffix; `rpr` and `ts` are not available from Sporting Life.
+- All times are UK local time.
 
-Sporting Life sometimes sends the Tomorrow and later dates back to today's page, for example just after
-midnight. The scraper then finds no races for that day and says so; try again later.
+## Licence
 
-## Matching a Racing Post (rpscrape) sheet
-
-In the export dialog, **RP layout** sets up the exact rpscrape column order and headers
-(`date,course,race_id,off,race_name,type,...,owner,comment`) and ticks **Exclude non-runners**.
-Fields starting with `rp_` are Racing Post-style versions of the data: course with `(AW)`/`(IRE)`,
-distance rounded to the nearest half furlong (`1m1f`), going in title case, `PU`/`F`/`UR` positions,
-beaten lengths as numbers (`nk` = 0.3) and prize money by finishing position.
-
-`sire`, `dam` and `damsire` come from each horse's profile page (its Breeding section). That's one
-extra request per horse the first time it's seen, so the first scrape of a date range is much slower;
-profiles are cached in `<output>/raw/horses/` for good. Untick **Get sire/dam** (or pass
-`--no-breeding`) to skip it.
-
-Not available from Sporting Life (left as named blank columns): `rpr`, `ts`.
-Other differences to bear in mind when joining:
-- `race_id` is Sporting Life's id, not Racing Post's, so it won't match.
-- Horse names have no country suffix: RP has `Coppull (GB)`, Sporting Life has `Coppull`.
-- Trainers are often initials (`I Jardine` rather than `Ian Jardine`).
-- `time` is filled in for the winner only.
-- `type`, `pattern`, `sex_rest` and `rating_band` are worked out from the race name.
-
-Join on **date + off + horse** (with the ` (XX)` suffix stripped from the RP horse name);
-`course` usually matches too.
-All times are UK local time (Sporting Life stores UTC; the scraper converts).
+GPL-3.0, see `LICENSE`.

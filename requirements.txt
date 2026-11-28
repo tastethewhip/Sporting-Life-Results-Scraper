@@ -3,7 +3,9 @@
 
 # Direct dependencies
 requests==2.34.2       # Sporting Life scraping (sl_results.py)
+numpy==2.5.4           # model fitting for the Probable winners tab (form_model.py)
 csvtotable==2.1.1      # external command used by the "CSV to table" tab
+pyarrow==26.0.0        # Parquet/CSV reading and writing for the "Convert data" tab (convert_gui.py)
 tzdata==2026.5; sys_platform == "win32"  # time zone data for Windows
 
 # Pulled in by requests

@@ -27,6 +27,7 @@ import sys
 import threading
 import time
 import traceback
+from datetime import date, timedelta
 import tkinter as tk
 from tkinter import ttk, filedialog, messagebox
 import tkinter.font as tkfont
@@ -38,6 +39,11 @@ DEFAULT_PAGE_SIZE = 500
 MAX_DIRECT_ROWS = 10000               # cap for SQL results that can't be paged
 INSERT_BATCH = 20000
 NULL_TOKENS = {"", "-", "–", "—"}   # empty, hyphen, en dash, em dash
+RACEFORM_CSV = os.path.join(HERE, "raceform", "form_2015-present", "form_2015-present", "raceform.csv")
+# Columns a re-scrape (or "Fill times & comments") can fill; other blanks (draw, hg, rpr...)
+# are normal and not reported.
+BLANK_COLS = ("comment", "time", "sp", "going", "jockey")
+BLANK_PERIODS = {"Last 2 days": 1, "Last week": 6, "Last month": 30, "All dates": None}
 
 _limit = sys.maxsize
 while True:
@@ -288,6 +294,79 @@ class CsvIndex:
         self.rows, self.pos, self.total = rows, pos, rows
 
 
+def _mins(off):
+    try:
+        h, m = off.split(":")
+        return int(h) * 60 + int(m)
+    except ValueError:
+        return None
+
+
+def find_dead_races(header, rows):
+    """Races re-listed by the site under a new id (usually when the off time moved a few
+    minutes): the old race stays in the file with no SP or jockey for any runner, and can never
+    be filled. A race counts as dead when another race on the same date and course, with the
+    same name and an off time within 30 minutes, does have results.
+    Returns {(date, race_id): (course, race_name, off, runners, live_id, live_off)}."""
+    need = ("date", "course", "race_id", "off", "race_name", "sp", "jockey")
+    if any(c not in header for c in need):
+        return {}
+    I = {c: header.index(c) for c in need}
+    races = {}   # (date, race_id) -> [course, name, off, runners, has_results]
+    for row in rows:
+        if len(row) < len(header):
+            continue
+        k = (row[I["date"]], row[I["race_id"]])
+        r = races.setdefault(k, [row[I["course"]], row[I["race_name"]], row[I["off"]], 0, False])
+        r[3] += 1
+        if (row[I["sp"]].strip() not in NULL_TOKENS) or row[I["jockey"]].strip():
+            r[4] = True
+    groups = {}
+    for (d, rid), r in races.items():
+        groups.setdefault((d, r[0], r[1]), []).append((rid, r))
+    dead = {}
+    for (d, course, name), lst in groups.items():
+        live = [(rid, r) for rid, r in lst if r[4]]
+        for rid, r in lst:
+            if r[4]:
+                continue
+            for lid, lr in live:
+                a, b = _mins(r[2]), _mins(lr[2])
+                if a is not None and b is not None and abs(a - b) <= 30:
+                    dead[(d, rid)] = (course, name, r[2], r[3], lid, lr[2])
+                    break
+    return dead
+
+
+def remove_dead_races(path, dead, encoding="utf-8"):
+    """Rewrite path without the rows of the dead races ({(date, race_id), ...}).
+    The original is kept as path + '.bak'. Returns the number of rows removed."""
+    if os.path.exists(path + ".updating"):
+        raise RuntimeError(f"{path} is being updated by something else (found "
+                           f"{os.path.basename(path)}.updating). Try again when it has finished.")
+    header, _ = read_header(path, encoding)
+    di, ri = header.index("date"), header.index("race_id")
+    dates = {d.encode() for d, _ in dead}
+    tmp = path + ".removing"
+    removed = 0
+    try:
+        with open(path, "rb") as src, open(tmp, "wb") as out:
+            out.write(next(src))
+            for line in src:
+                if line[:10] in dates:
+                    row = next(csv.reader([line.decode(encoding, errors="replace")]), [])
+                    if len(row) > ri and (row[di], row[ri]) in dead:
+                        removed += 1
+                        continue
+                out.write(line)
+        os.replace(path, path + ".bak")
+        os.replace(tmp, path)
+    finally:
+        if os.path.exists(tmp):
+            os.remove(tmp)
+    return removed
+
+
 class CsvTab(ttk.Frame):
     def __init__(self, master, app):
         super().__init__(master)
@@ -329,6 +408,19 @@ class CsvTab(ttk.Frame):
         ttk.Checkbutton(find, text="Match case", variable=self.case_var).pack(side="left", padx=6)
         ttk.Button(find, text="Find next", command=self.find_next).pack(side="left")
         ttk.Button(find, text="Stop", command=self.stop_find).pack(side="left", padx=2)
+
+        blanks = ttk.Frame(self)
+        blanks.pack(fill="x", padx=6, pady=2)
+        ttk.Button(blanks, text="Display blank cell dates",
+                   command=self.show_blank_dates).pack(side="left")
+        ttk.Label(blanks, text=" for ").pack(side="left")
+        self.blank_period = ttk.Combobox(blanks, values=list(BLANK_PERIODS), width=11,
+                                         state="readonly")
+        self.blank_period.current(1)
+        self.blank_period.pack(side="left")
+        ttk.Label(blanks, text="  (blank " + ", ".join(BLANK_COLS)
+                  + "; uses the open file if it has a date column, else raceform.csv)"
+                  ).pack(side="left")
 
         self.grid_ = DataGrid(self)
         self.grid_.pack(fill="both", expand=True, padx=6, pady=4)
@@ -499,6 +591,179 @@ class CsvTab(ttk.Frame):
     def stop_find(self):
         if self.search_cancel:
             self.search_cancel.set()
+
+    # -- blank cell dates
+    def show_blank_dates(self):
+        """Per date in the chosen period: how many runners have blank comment/time/sp/... cells,
+        so you know exactly which days to re-scrape."""
+        if self.index and "date" in self.header:
+            path, enc = self.index.path, self.encoding
+        else:
+            path, enc = RACEFORM_CSV, "utf-8"
+        period = self.blank_period.get()
+        back = BLANK_PERIODS[period]
+        cutoff = (date.today() - timedelta(days=back)).isoformat() if back is not None else ""
+
+        def work():
+            header, _ = read_header(path, enc)
+            if "date" not in header:
+                raise ValueError(f"{path} has no 'date' column.")
+            d = header.index("date")
+            cols = [(c, header.index(c)) for c in BLANK_COLS if c in header]
+            ci = header.index("course") if "course" in header else None
+            cut = cutoff.encode()
+            lines = []
+            with open(path, "rb") as f:
+                next(f, None)
+                for line in f:      # rows start with the ISO date: skip old ones unparsed
+                    if line[:10] >= cut and line[4:5] == b"-":
+                        lines.append(line.decode(enc, errors="replace"))
+            rows = list(csv.reader(lines))
+            dead = find_dead_races(header, rows)
+            ri = header.index("race_id") if "race_id" in header else None
+            stats = {}   # date -> [runners, blanks per col..., set of courses with blanks]
+            for row in rows:
+                if len(row) <= d:
+                    continue
+                if dead and ri is not None and ri < len(row) and (row[d], row[ri]) in dead:
+                    continue
+                st = stats.setdefault(row[d], [0] + [0] * len(cols) + [set()])
+                st[0] += 1
+                hit = False
+                for k, (_, i) in enumerate(cols):
+                    if i >= len(row) or row[i].strip() in NULL_TOKENS:
+                        st[k + 1] += 1
+                        hit = True
+                if hit and ci is not None and ci < len(row):
+                    st[-1].add(row[ci])
+            return [c for c, _ in cols], stats, dead
+
+        def done(result):
+            cols, stats, dead = result
+            self.status.set("Blank cell scan finished.")
+            self._blank_window(path, period, cols, stats, dead, enc)
+
+        self.status.set(f"Looking for blank cells ({period.lower()})…")
+        self.app.run_bg(work, done)
+
+    def _blank_window(self, path, period, cols, stats, dead=None, enc="utf-8"):
+        dead = dead or {}
+        win = tk.Toplevel(self)
+        win.title(f"Blank cell dates – {period}")
+        win.geometry("950x600" if dead else "950x450")
+        only = tk.BooleanVar(value=True)
+        top = ttk.Frame(win)
+        top.pack(fill="x", padx=6, pady=4)
+        ttk.Label(top, text=os.path.basename(path)).pack(side="left")
+        ttk.Checkbutton(top, text="Only dates with blanks", variable=only,
+                        command=lambda: fill()).pack(side="left", padx=10)
+        ttk.Button(top, text="Copy dates", command=lambda: copy()).pack(side="right")
+        if self.app.rescrape:   # only when hosted in gui.py, which has the scraper
+            ttk.Button(top, text="Rescrape selected",
+                       command=lambda: rescrape()).pack(side="right", padx=6)
+        summary = tk.StringVar()
+        ttk.Label(win, textvariable=summary).pack(fill="x", padx=6)
+
+        ids = ["date", "runners"] + cols + ["courses"]
+        frame = ttk.Frame(win)
+        frame.pack(fill="both", expand=True, padx=6, pady=4)
+        tree = ttk.Treeview(frame, columns=ids, show="headings", selectmode="extended")
+        vsb = ttk.Scrollbar(frame, orient="vertical", command=tree.yview)
+        tree.configure(yscrollcommand=vsb.set)
+        tree.pack(side="left", fill="both", expand=True)
+        vsb.pack(side="right", fill="y")
+        for c in ids:
+            tree.heading(c, text=c if c in ("date", "runners", "courses") else f"blank {c}",
+                         anchor="w")
+            tree.column(c, width=90 if c != "courses" else 380,
+                        stretch=c == "courses", anchor="w" if c in ("date", "courses") else "e")
+
+        def fill():
+            tree.delete(*tree.get_children())
+            shown = 0
+            for day in sorted(stats, reverse=True):
+                st = stats[day]
+                if only.get() and not any(st[1:-1]):
+                    continue
+                shown += 1
+                tree.insert("", "end", iid=day, values=[day, st[0], *st[1:-1],
+                                                        ", ".join(sorted(st[-1]))])
+            what = "with blank cells" if only.get() else "in the file"
+            summary.set(f"{shown} of {len(stats)} date(s) {what}. Select dates and press "
+                        "Copy dates (nothing selected copies them all).")
+
+        def copy():
+            days = sorted(tree.selection() or tree.get_children())
+            win.clipboard_clear()
+            win.clipboard_append("\n".join(days))
+            summary.set(f"Copied {len(days)} date(s)"
+                        + (f": {days[0]} to {days[-1]}" if days else "") + ".")
+
+        def rescrape():
+            days = sorted(tree.selection() or tree.get_children())
+            if not days:
+                summary.set("No dates to rescrape.")
+                return
+            win.destroy()
+            self.app.rescrape(days)
+
+        if dead:
+            self._dead_section(win, path, enc, dead)
+        fill()
+        win.bind("<Escape>", lambda e: win.destroy())
+
+
+    def _dead_section(self, win, path, enc, dead):
+        box = ttk.LabelFrame(win, text=f"Dead races: {len(dead)} (left out of the counts above)")
+        box.pack(fill="x", padx=6, pady=(0, 6))
+        bar = ttk.Frame(box)
+        bar.pack(fill="x", padx=4, pady=2)
+        n_rows = sum(v[3] for v in dead.values())
+        ttk.Label(bar, text=f"Re-listed under a new race id (usually a changed off time), so their "
+                  f"{n_rows} runner row(s) can never be filled.").pack(side="left")
+        btn = ttk.Button(bar, text="Remove dead races")
+        btn.pack(side="right")
+        ids = ("date", "course", "race", "off", "race_id", "rows", "live_id", "live_off")
+        frame = ttk.Frame(box)
+        frame.pack(fill="x", padx=4, pady=(0, 4))
+        tree = ttk.Treeview(frame, columns=ids, show="headings", height=min(len(dead), 6))
+        vsb = ttk.Scrollbar(frame, orient="vertical", command=tree.yview)
+        tree.configure(yscrollcommand=vsb.set)
+        tree.pack(side="left", fill="x", expand=True)
+        vsb.pack(side="right", fill="y")
+        heads = {"live_id": "real race id", "live_off": "real off", "race_id": "dead race id"}
+        for c in ids:
+            tree.heading(c, text=heads.get(c, c), anchor="w")
+            tree.column(c, width=320 if c == "race" else 85, stretch=c == "race",
+                        anchor="e" if c == "rows" else "w")
+        for (d, rid), (course, name, off, n, lid, loff) in sorted(dead.items(), reverse=True):
+            tree.insert("", "end", values=(d, course, name, off, rid, n, lid, loff))
+
+        def remove():
+            if not messagebox.askyesno(
+                    "Remove dead races",
+                    f"Remove {n_rows} row(s) of {len(dead)} dead race(s) from\n{path}?\n\n"
+                    f"The file as it is now is kept as {os.path.basename(path)}.bak "
+                    "(replacing any older .bak).", parent=win):
+                return
+            btn.configure(state="disabled")
+            self.status.set("Removing dead races…")
+
+            def done(removed):
+                self.status.set(f"Removed {removed} row(s) of dead races; "
+                                f"previous file kept as {os.path.basename(path)}.bak.")
+                win.destroy()
+                if self.index and os.path.abspath(self.index.path) == os.path.abspath(path):
+                    self.open_csv(path)     # row positions have changed
+
+            def error(e):
+                btn.configure(state="normal")
+                self.status.set("Dead races not removed.")
+                messagebox.showerror("Remove dead races", str(e), parent=win)
+
+            self.app.run_bg(lambda: remove_dead_races(path, set(dead), enc), done, error)
+
+        btn.configure(command=remove)
 
 
 # --------------------------------------------------------------------------- SQLite tab
@@ -802,7 +1067,7 @@ class ConvertTab(ttk.Frame):
         form.pack(fill="x", padx=10, pady=10)
         form.columnconfigure(1, weight=1)
 
-        default_csv = os.path.join(HERE, "raceform.csv")
+        default_csv = RACEFORM_CSV
         default_schema = os.path.join(HERE, ".schema")
         self.csv_var = tk.StringVar(value=default_csv if os.path.isfile(default_csv) else "")
         self.schema_var = tk.StringVar(value=default_schema if os.path.isfile(default_schema) else "")
@@ -1082,6 +1347,9 @@ class RaceformTabs:
     def __init__(self, root, nb):
         self.root = root
         self.nb = nb
+        # Set by a host app (gui.py) to rescrape(list_of_iso_dates); adds the
+        # "Rescrape selected" button to the blank cell dates window.
+        self.rescrape = None
         self._queue = queue.Queue()
         _show_hidden_files_option(root)
 

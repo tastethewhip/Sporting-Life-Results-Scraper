@@ -8,20 +8,26 @@ append to an existing file instead, skipping rows it already contains.
 import csv
 import json
 import os
+import queue
+import threading
 import tkinter as tk
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
-from join_csv_files import append_csv_files, combine_csv_files
+from join_csv_files import append_csv_files, append_csv_files_filled, combine_csv_files
 
 CSV_TYPES = [("CSV files", "*.csv"), ("All files", "*.*")]
 SETTINGS_FILE = Path.home() / ".join_csv_gui.json"
 
 
 def read_header(path):
-    """Return the first row of a CSV file (raises StopIteration if it's empty)."""
-    with open(path, newline="", encoding="utf-8") as f:
-        return next(csv.reader(f))
+    """Return the first row of a CSV file (raises StopIteration if it's empty).
+
+    Reads as utf-8-sig so a byte-order mark (added by Excel and some exporters)
+    isn't glued onto the first column name, and ignores spaces around names.
+    """
+    with open(path, newline="", encoding="utf-8-sig") as f:
+        return [name.strip() for name in next(csv.reader(f))]
 
 
 def header_mismatches(paths):
@@ -41,8 +47,11 @@ class JoinCsvApp(ttk.Frame):
         settings = self.load_settings()
         self.output_var = tk.StringVar(value=settings.get("output", ""))
         self.append_var = tk.BooleanVar(value=True)
+        self.fill_var = tk.BooleanVar(value=settings.get("fill_blanks", True))
+        self.key_var = tk.StringVar(value=settings.get("match_on", "date, race_id, horse"))
         self.status_var = tk.StringVar(value="Add the CSV files you want to join.")
         self.last_dir = settings.get("last_dir") or str(Path.cwd())
+        self._results = queue.Queue()
         self._build()
 
     def _build(self):
@@ -86,11 +95,30 @@ class JoinCsvApp(ttk.Frame):
         ttk.Checkbutton(out_frame, variable=self.append_var,
                         text="Append to output file if it exists (skip rows already in it)").grid(
             row=1, column=1, columnspan=2, sticky="w", padx=6, pady=(6, 0))
+        fill = ttk.Frame(out_frame)
+        fill.grid(row=2, column=1, columnspan=2, sticky="w", padx=(26, 6), pady=(2, 0))
+        self.fill_check = ttk.Checkbutton(fill, variable=self.fill_var,
+                                          text="…and fill in blank cells on rows already in it, matching rows on")
+        self.fill_check.pack(side="left")
+        self.key_entry = ttk.Entry(fill, textvariable=self.key_var, width=24)
+        self.key_entry.pack(side="left", padx=(4, 0))
+        self.append_var.trace_add("write", lambda *_: self._update_fill_state())
+        self.fill_var.trace_add("write", lambda *_: self._update_fill_state())
+        self._update_fill_state()
 
-        ttk.Button(self, text="Combine", command=self.combine).grid(
+        self.combine_btn = ttk.Button(self, text="Combine", command=self.combine)
+        self.combine_btn.grid(
             row=3, column=0, columnspan=2, sticky="e", pady=(12, 0))
         ttk.Label(self, textvariable=self.status_var, foreground="#555").grid(
             row=4, column=0, columnspan=2, sticky="w", pady=(8, 0))
+
+    def _update_fill_state(self):
+        appending = self.append_var.get()
+        self.fill_check.configure(state="normal" if appending else "disabled")
+        self.key_entry.configure(state="normal" if appending and self.fill_var.get() else "disabled")
+
+    def key_cols(self):
+        return [k.strip() for k in self.key_var.get().split(",") if k.strip()]
 
     # ---------- settings ----------
     def load_settings(self):
@@ -100,7 +128,8 @@ class JoinCsvApp(ttk.Frame):
             return {}
 
     def save_settings(self):
-        data = {"output": self.output_var.get().strip(), "last_dir": self.last_dir}
+        data = {"output": self.output_var.get().strip(), "last_dir": self.last_dir,
+                "fill_blanks": self.fill_var.get(), "match_on": self.key_var.get()}
         try:
             SETTINGS_FILE.write_text(json.dumps(data, indent=2))
         except OSError:
@@ -190,6 +219,19 @@ class JoinCsvApp(ttk.Frame):
         except (OSError, UnicodeDecodeError) as exc:
             messagebox.showerror("Could not read files", str(exc))
             return
+        filling = self.append_var.get() and self.fill_var.get()
+        if filling and not self.key_cols():
+            messagebox.showwarning("No columns to match on",
+                                   "Enter the column(s) that identify a row, e.g. date, race_id, horse.")
+            return
+        if filling and mismatched:
+            messagebox.showerror("Can't fill in blanks",
+                                 f"Filling in blanks needs every file to have the same columns.\n\n"
+                                 f"Different from {os.path.basename(check[0])}: "
+                                 f"{', '.join(os.path.basename(f) for f, _ in mismatched)}\n\n"
+                                 "Untick \"fill in blank cells\" to just append.")
+            return
+
         if mismatched:
             first_name = os.path.basename(check[0])
             details = "\n".join(f"• {os.path.basename(f)}: {', '.join(h)}" for f, h in mismatched)
@@ -203,28 +245,53 @@ class JoinCsvApp(ttk.Frame):
                 self.status_var.set("Cancelled: headers don't match.")
                 return
 
-        try:
-            if self.append_var.get():
-                added, skipped = append_csv_files(inputs, output)
-            else:
-                combine_csv_files(inputs, output)
-        except StopIteration:
-            messagebox.showerror("Empty file", "One of the input files is empty (no header row).")
-            return
-        except (OSError, UnicodeDecodeError) as exc:
-            messagebox.showerror("Could not combine files", str(exc))
-            return
+        appending = self.append_var.get()
+        keys = self.key_cols()
         self.save_settings()
+        self.combine_btn.configure(state="disabled")
+        self.status_var.set("Working… (large files can take a minute)")
 
-        if self.append_var.get():
+        def work():
+            try:
+                if filling:
+                    result = append_csv_files_filled(inputs, output, keys)
+                elif appending:
+                    added, skipped = append_csv_files(inputs, output)
+                    result = (added, 0, skipped)
+                else:
+                    combine_csv_files(inputs, output)
+                    result = None
+                self._results.put(("done", result))
+            except StopIteration:
+                self._results.put(("error", ("Empty file", "One of the input files is empty (no header row).")))
+            except (OSError, UnicodeDecodeError, ValueError, csv.Error) as exc:
+                self._results.put(("error", ("Could not combine files", str(exc))))
+
+        def finish(kind, payload):
+            self.combine_btn.configure(state="normal")
+            if kind == "error":
+                self.status_var.set("Nothing changed.")
+                messagebox.showerror(*payload)
+                return
+            if payload is None:
+                self.status_var.set(f"Combined {len(inputs)} file(s) into {output}")
+                messagebox.showinfo("Done", f"Combined {len(inputs)} file(s) into:\n{output}")
+                return
+            added, updated, skipped = payload
             summary = (f"Appended {added} new row(s) from {len(inputs)} file(s) to {output}; "
-                       f"skipped {skipped} already there.")
+                       + (f"filled in blanks on {updated}; skipped {skipped} already complete."
+                          if filling else f"skipped {skipped} already there."))
             self.status_var.set(summary)
             messagebox.showinfo("Done", summary)
-            return
-        self.status_var.set(f"Combined {len(inputs)} file(s) into {output}")
-        messagebox.showinfo("Done", f"Combined {len(inputs)} file(s) into:\n{output}")
 
+        def poll():
+            try:
+                finish(*self._results.get_nowait())
+            except queue.Empty:
+                self.after(200, poll)
+
+        threading.Thread(target=work, daemon=True).start()
+        self.after(200, poll)
 
 def main():
     root = tk.Tk()

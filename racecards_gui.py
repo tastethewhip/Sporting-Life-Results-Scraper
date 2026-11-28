@@ -110,6 +110,16 @@ class RacecardsFrame(ttk.Frame):
                                                      padx=(4, 4), pady=(6, 0))
         ttk.Button(f, text="Browse…", command=self._browse).grid(row=1, column=5, pady=(6, 0))
         ttk.Button(f, text="Open folder", command=self._open_folder).grid(row=1, column=6, pady=(6, 0))
+
+        # For days the site won't serve the scraper: a racecards page saved from the browser, or
+        # the address of any one race that day pasted in.
+        self.saved_var = tk.StringVar()
+        ttk.Label(f, text="Saved page\nor race link").grid(row=2, column=0, sticky="w", pady=(6, 0))
+        ttk.Entry(f, textvariable=self.saved_var).grid(row=2, column=1, columnspan=4, sticky="ew",
+                                                       padx=(4, 4), pady=(6, 0))
+        ttk.Button(f, text="Choose…", command=self._choose_saved).grid(row=2, column=5, pady=(6, 0))
+        ttk.Button(f, text="Clear", command=lambda: self.saved_var.set("")
+                   ).grid(row=2, column=6, pady=(6, 0))
         f.columnconfigure(4, weight=1)
 
         bar = ttk.Frame(self, padding=(8, 0, 8, 4))
@@ -195,6 +205,26 @@ class RacecardsFrame(ttk.Frame):
         if d:
             self.out_var.set(d)
 
+    def _choose_saved(self):
+        p = filedialog.askopenfilename(initialdir=HERE, title="Racecards page saved from a browser",
+                                       filetypes=[("Web pages", "*.html *.htm"), ("All files", "*")])
+        if p:
+            self.saved_var.set(p)
+            self._day_from_saved(p)
+
+    def _day_from_saved(self, source):
+        """Pick the latest day the saved page or race link has races for, if it's on offer and
+        the chosen day isn't in it. Returns False if it has no race links at all."""
+        try:
+            days = cards.saved_race_paths(source)
+        except OSError:
+            return False
+        if days and self.days[self.day_var.get()].isoformat() not in days:
+            for label, d in self.days.items():
+                if d.isoformat() == max(days):
+                    self.day_var.set(label)
+        return bool(days)
+
     def _open_folder(self):
         path = Path(self.out_var.get())
         path.mkdir(parents=True, exist_ok=True)
@@ -208,6 +238,11 @@ class RacecardsFrame(ttk.Frame):
             delay = max(float(self.delay_var.get()), 0.5)  # stay polite to the site
         except (ValueError, tk.TclError):
             messagebox.showerror("Invalid input", "Delay must be a number.")
+            return
+        saved = self.saved_var.get().strip() or None
+        if saved and not self._day_from_saved(saved):
+            messagebox.showerror("Invalid input", "No race links in the saved page or race link.\n"
+                                 "Choose a saved racecards page, or paste the address of one race.")
             return
         self.day = self.days[self.day_var.get()]
 
@@ -227,6 +262,7 @@ class RacecardsFrame(ttk.Frame):
 
         kwargs = dict(out=Path(self.out_var.get()), uk_ire=self.uk_ire_var.get(), delay=delay,
                       breeding=self.breeding_var.get(), stop=self.stop_event,
+                      saved=saved,
                       on_race=lambda r, u: self.q.put(("race", (r, u))),
                       on_progress=lambda i, n: self.q.put(("progress", (i, n))))
         self.worker = threading.Thread(target=self._run, args=(self.day,), kwargs=kwargs, daemon=True)

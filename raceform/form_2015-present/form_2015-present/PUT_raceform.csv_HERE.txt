@@ -1,0 +1,2 @@
+Put your raceform.csv in this folder (37 Racing Post columns, see README.md).
+The program reads and adds to raceform/form_2015-present/form_2015-present/raceform.csv

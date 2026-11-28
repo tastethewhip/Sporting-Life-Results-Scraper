@@ -88,13 +88,44 @@ def day_races(client, day, uk_ire_only, intl_pattern_only=False):
             yield ms, race
 
 
+def race_path(rs):
+    """Site path of a race's result page."""
+    race_id = rs["race_summary_reference"]["id"]
+    return f"/racing/results/{rs['date']}/{slugify(rs['course_name'])}/{race_id}/{slugify(rs['name'])}"
+
+
+def race_video(race):
+    """(source, mp4 url) for the race replay; url is None unless it is a public Racing TV file.
+
+    Racing TV replays are plain mp4s with the race's span as a #t=start,end fragment.
+    At The Races replays stream through the site's own player, which needs a login.
+    """
+    for v in race.get("videos") or []:
+        for a in v.get("artefacts") or []:
+            uri = a.get("uri") or ""
+            if v.get("origin") == "RACING_UK" and uri.startswith("http"):
+                return "Racing TV", uri
+            if v.get("origin") == "AT_THE_RACES":
+                return "ATR", None
+    return ("?", None) if race["race_summary"].get("has_video") else (None, None)
+
+
+def atr_url(course, day, hhmm):
+    """At The Races race page, e.g. /racecard/Newton-Abbot/23-October-2026/1445 (UK local time)."""
+    if not (course and day and hhmm):
+        return None
+    d = datetime.strptime(day, "%Y-%m-%d")
+    return (f"https://www.attheraces.com/racecard/{re.sub(r'[^A-Za-z0-9]+', '-', course).strip('-')}"
+            f"/{d.day}-{d:%B-%Y}/{hhmm[:5].replace(':', '')}")
+
+
 def fetch_race(client, raw_dir, ms, rs, refresh):
     """Return race JSON, from cache when available."""
     race_id = rs["race_summary_reference"]["id"]
     cache = raw_dir / rs["date"] / f"{race_id}.json"
     if cache.exists() and not refresh:
         return json.loads(cache.read_text())
-    path = f"/racing/results/{rs['date']}/{slugify(rs['course_name'])}/{race_id}/{slugify(rs['name'])}"
+    path = race_path(rs)
     pp = client.page_props(path)
     race = pp.get("race")
     if not race:
@@ -274,6 +305,7 @@ def money(text):
 def race_row(race):
     rs, ms = race["race_summary"], race.get("_meeting", {})
     prizes = (race.get("prizes") or {}).get("prize") or []
+    video, video_url = race_video(race)
     return {
         "race_id": rs["race_summary_reference"]["id"],
         "date": rs.get("date"),
@@ -314,6 +346,12 @@ def race_row(race):
         "rp_dist": rp_dist(rs.get("distance")),
         "rp_going": rp_going(rs.get("going")),
         "ran": sum(1 for r in race.get("rides") or [] if r.get("ride_status") not in NON_RUNNER),
+        # GUI only, not in the CSVs
+        "page_url": BASE + race_path(rs),
+        "video": video,
+        "video_url": video_url,
+        "atr_url": atr_url(rs.get("course_name"), rs.get("date"), uk_time(rs.get("date"), rs.get("time")))
+        if video == "ATR" else None,
     }
 
 
