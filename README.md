@@ -102,6 +102,10 @@ Settings are remembered in `~/.config/atrs/`, `~/.csvtotable_gui.json` and `expo
 - `race_id` is Sporting Life's id, not Racing Post's; horse names from Sporting Life have no
   country suffix; `rpr` and `ts` are not available from Sporting Life.
 - All times are UK local time.
+- Replays: races up to 25 Nov 2026 with Racing TV video play in VLC/ffplay. Since then Sporting
+  Life only gives Timeform replays, so UK, Irish and UAE races open on racingtv.com (log in there;
+  a free Racing TV login will do). At The Races replays open on attheraces.com (log in there).
+  Right-click a race in Scrape results to choose the site.
 
 ## Licence
 

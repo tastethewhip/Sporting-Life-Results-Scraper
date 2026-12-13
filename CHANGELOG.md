@@ -1,5 +1,16 @@
 # Changelog
 
+## 3.1.1 – 2026-12-13
+
+Replays
+- Since 26 November 2026 Sporting Life only gives Timeform replays, which need a Sky Bet login.
+  For UK, Irish and UAE races, **Watch replay** (or double-click) now opens the race's replay page
+  on **racingtv.com** instead, where a free Racing TV login plays it. Other countries still open
+  the Sporting Life result page.
+- **Right-click a race** to choose where to watch it: Racing TV, At The Races or the Sporting Life
+  result page.
+- Racing TV replays from before 26 November still play straight in VLC / ffplay.
+
 ## 3.1.0 – 2026-12-13
 
 New

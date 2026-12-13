@@ -121,10 +121,13 @@ races_<dates>.csv and runners_<dates>.csv are written to the Output folder.
 - Click a column heading to sort by it; click again to reverse.
 - **Watch replay** (or double-click a race) plays the replay:
   Racing TV replays play in VLC or ffplay from the start of the race (or in your browser if
-  neither is installed); Timeform replays (Video column "Timeform") open the race on
-  sportinglife.com, where you need to be logged in with your Sky Bet account; At The Races
-  replays open on attheraces.com, where you need to be logged in; otherwise the Sporting Life
-  result page opens.
+  neither is installed). Since 26 November 2026 Sporting Life only gives Timeform replays
+  (Video column "Timeform"): for UK, Irish and UAE races these open the race's replay page on
+  racingtv.com, where you need to be logged in (a free Racing TV login will do); other countries
+  open on sportinglife.com, which needs your Sky Bet login. At The Races replays open on
+  attheraces.com, where you need to be logged in; otherwise the Sporting Life result page opens.
+- **Right-click a race** to choose where to watch it: Racing TV, At The Races or the Sporting
+  Life result page (handy if one of them doesn't have that race).
 
 ## Saving
 - **Export CSV…** chooses exactly which columns go in a CSV, their order and their headings.
@@ -650,8 +653,10 @@ saved page or a race link (see [[Racecards]]).
 ## A replay won't play
 Racing TV replays need VLC or ffplay installed (otherwise they open in the browser). At The
 Races replays open on attheraces.com and need you to be logged in there. Timeform replays open
-on sportinglife.com and need you to be logged in there with your Sky Bet account. A Video column showing "?"
-means Sporting Life says there is a video but hasn't supplied one.
+on racingtv.com (UK, Irish and UAE races; log in there, a free login will do) or on
+sportinglife.com (log in with your Sky Bet account). If the site that opens doesn't have the race,
+right-click the race and try another. A Video column showing "?" means Sporting Life says there
+is a video but hasn't supplied one.
 
 ## Two things writing raceform.csv at once
 Let one finish before starting another (Add to raceform.csv, Fill times & comments, or a Join

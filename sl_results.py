@@ -122,6 +122,19 @@ def atr_url(course, day, hhmm):
             f"/{d.day}-{d:%B-%Y}/{hhmm[:5].replace(':', '')}")
 
 
+RTV_COUNTRIES = {"England", "Scotland", "Wales", "Northern Ireland", "Eire", "Ireland",
+                 "United Arab Emirates"}
+
+
+def rtv_url(course, day, hhmm):
+    """Racing TV replay page, e.g. /watch/replays/2026-12-13/southwell/1155 (UK local time).
+    The replay plays there for a logged-in Racing TV member (a free login will do)."""
+    if not (course and day and hhmm):
+        return None
+    slug = re.sub(r"[^a-z0-9]+", "-", course.lower()).strip("-")
+    return f"https://www.racingtv.com/watch/replays/{day}/{slug}/{hhmm[:5].replace(':', '')}"
+
+
 def fetch_race(client, raw_dir, ms, rs, refresh):
     """Return race JSON, from cache when available."""
     race_id = rs["race_summary_reference"]["id"]

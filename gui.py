@@ -172,6 +172,7 @@ class ResultsFrame(ttk.Frame):
         pane.add(uf, weight=2)
         self.race_tree.bind("<<TreeviewSelect>>", self._show_runners)
         self.race_tree.bind("<Double-1>", self._watch)
+        self.race_tree.bind("<Button-3>", self._replay_menu)
 
     def _build_log(self):
         f = ttk.Frame(self, padding=8)
@@ -410,11 +411,12 @@ class ResultsFrame(ttk.Frame):
         """Play the selected race's replay.
 
         Racing TV replays are public mp4s, played from the race's start in VLC or ffplay
-        (or the browser if neither is installed). Timeform replays open the Sporting Life
-        result page, whose player uses your Sporting Life (Sky Bet) login in the browser:
-        Sky Bet's ThreatMetrix check rejects scripted logins. At The Races replays
+        (or the browser if neither is installed). Since 26 Nov 2026 Sporting Life gives only
+        Timeform replays, which need a Sporting Life (Sky Bet) login; for UK, Irish and UAE
+        races those open the race's replay page on racingtv.com instead (Racing TV login,
+        a free one will do), otherwise the Sporting Life result page. At The Races replays
         open the race on attheraces.com, whose player uses your ATR login in the browser.
-        Anything else opens the Sporting Life result page.
+        Anything else opens the Sporting Life result page. Right-click a race to choose.
         """
         sel = self.race_tree.selection()
         if not sel:
@@ -429,10 +431,41 @@ class ResultsFrame(ttk.Frame):
         if not race.get("video"):
             messagebox.showinfo("No replay", "Sporting Life has no video for this race.")
             return
-        if race.get("video") == "Timeform":
-            webbrowser.open(race["page_url"])  # plays there with your Sporting Life login
+        if race.get("video") in ("Timeform", "?"):
+            rtv = self._rtv_link(race)
+            webbrowser.open(rtv or race["page_url"])  # Racing TV, else Sporting Life's player
             return
         webbrowser.open(race.get("atr_url") or race["page_url"])
+
+    @staticmethod
+    def _rtv_link(race):
+        """The race's Racing TV replay page, for UK, Irish and UAE races (else None)."""
+        if race.get("country") not in sl_results.RTV_COUNTRIES:
+            return None
+        return sl_results.rtv_url(race.get("course"), race.get("date"), race.get("time"))
+
+    def _replay_menu(self, event):
+        """Right-click a race: choose where to watch its replay."""
+        iid = self.race_tree.identify_row(event.y)
+        if not iid:
+            return
+        self.race_tree.selection_set(iid)
+        race = self.races[iid]
+        menu = tk.Menu(self, tearoff=False)
+        if race.get("video_url"):
+            menu.add_command(label="Play Racing TV replay (VLC)", command=self._watch)
+        rtv = self._rtv_link(race) or sl_results.rtv_url(race.get("course"), race.get("date"),
+                                                         race.get("time"))
+        atr = race.get("atr_url") or sl_results.atr_url(race.get("course"), race.get("date"),
+                                                        race.get("time"))
+        for label, url in (("Replay on Racing TV", rtv), ("Replay on At The Races", atr),
+                           ("Sporting Life result page", race.get("page_url"))):
+            menu.add_command(label=label, command=lambda u=url: webbrowser.open(u),
+                             state="normal" if url else "disabled")
+        try:
+            menu.tk_popup(event.x_root, event.y_root)
+        finally:
+            menu.grab_release()
 
     def _play(self, race, src, start, stop, fallback):
         """Play src from start to stop (seconds, as strings, may be empty) in VLC or ffplay."""
