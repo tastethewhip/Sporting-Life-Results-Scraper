@@ -19,6 +19,7 @@ import sl_results
 from convert_gui import ConvertFrame
 from csvtotable_gui import CsvToTableFrame
 from export_dialog import RP_LAYOUT, ExportDialog
+from football_gui import FootballFrame
 from help_window import TAB_TOPICS, HelpWindow
 from join_csv_files import append_rows
 from raceform_fill import fill_from_scrape, fill_times, scan_days
@@ -409,23 +410,32 @@ class ResultsFrame(ttk.Frame):
         """Play the selected race's replay.
 
         Racing TV replays are public mp4s, played from the race's start in VLC or ffplay
-        (or the browser if neither is installed). At The Races replays open the race on
-        attheraces.com, whose player uses your ATR login in the browser. Anything else
-        opens the Sporting Life result page.
+        (or the browser if neither is installed). Timeform replays open the Sporting Life
+        result page, whose player uses your Sporting Life (Sky Bet) login in the browser:
+        Sky Bet's ThreatMetrix check rejects scripted logins. At The Races replays
+        open the race on attheraces.com, whose player uses your ATR login in the browser.
+        Anything else opens the Sporting Life result page.
         """
         sel = self.race_tree.selection()
         if not sel:
             return
         race = self.races[sel[0]]
         url = race.get("video_url")
-        if not url:
-            if not race.get("video"):
-                messagebox.showinfo("No replay", "Sporting Life has no video for this race.")
-                return
-            webbrowser.open(race.get("atr_url") or race["page_url"])
+        if url:
+            src, _, frag = url.partition("#t=")
+            start, _, stop = frag.partition(",")
+            self._play(race, src, start, stop, fallback=url)
             return
-        src, _, frag = url.partition("#t=")
-        start, _, stop = frag.partition(",")
+        if not race.get("video"):
+            messagebox.showinfo("No replay", "Sporting Life has no video for this race.")
+            return
+        if race.get("video") == "Timeform":
+            webbrowser.open(race["page_url"])  # plays there with your Sporting Life login
+            return
+        webbrowser.open(race.get("atr_url") or race["page_url"])
+
+    def _play(self, race, src, start, stop, fallback):
+        """Play src from start to stop (seconds, as strings, may be empty) in VLC or ffplay."""
         title = f"{race.get('time') or ''} {race.get('course') or ''} – {race.get('race_name') or ''}"
         if shutil.which("vlc"):
             cmd = ["vlc", "--play-and-exit", f"--meta-title={title}"]
@@ -439,7 +449,7 @@ class ResultsFrame(ttk.Frame):
             if start:
                 cmd[1:1] = ["-ss", start] + (["-t", str(float(stop) - float(start))] if stop else [])
         else:
-            webbrowser.open(url)  # browsers honour the #t= fragment
+            webbrowser.open(fallback)  # browsers honour the #t= fragment
             return
         subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
@@ -521,6 +531,7 @@ class App(tk.Tk):
         tabs.add(self.results, text="Scrape results")
         tabs.add(RacecardsFrame(tabs), text="Racecards")
         tabs.add(WinnersFrame(tabs), text="Probable winners")
+        tabs.add(FootballFrame(tabs), text="Football")
         tabs.add(JoinCsvApp(tabs), text="Join CSV files")
         tabs.add(CsvToTableFrame(tabs), text="CSV to table")
         tabs.add(ConvertFrame(tabs), text="Convert data")

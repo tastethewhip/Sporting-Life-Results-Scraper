@@ -54,6 +54,7 @@ tab and the other tools also let you browse to a file somewhere else.
     python winners_cli.py --races data/cards_races_<date>.csv          # probable winners, command line
     python live_winners.py                                             # today's winners, auto-refreshing
     python raceform_tk.py [file.csv | file.db]                         # CSV/SQLite viewer on its own
+    python football.py -w                                              # live football scores (--help for more)
 
 ## The tabs
 
@@ -62,6 +63,8 @@ tab and the other tools also let you browse to a file somewhere else.
 - **Racecards**: today's or a coming day's racecards, with runners, forecasts, Spotlight and form.
 - **Probable winners**: ranks each race's runners with a model fitted to raceform.csv, and checks
   the picks against the results afterwards.
+- **Football**: live football scores, fixtures, league tables and historical results (back to
+  about 2001) from ESPN, with auto-refresh and CSV export. No account or key needed.
 - **Join CSV files**: stack CSV files into one, or append them to an existing file.
 - **CSV to table**: turn a CSV into a searchable, sortable web page (csvtotable).
 - **Convert data**: convert between CSV, SQLite and Parquet, and preview files.
@@ -86,8 +89,9 @@ page for every tab plus a suggested **Daily routine**.
 | `export_dialog.py`, `export_config.json` | the Export CSV column chooser and its saved layouts (incl. **RP layout**) |
 | `help_window.py`, `version.py` | the help window and the version number |
 | `live_winners.py` | small stand-alone window of today's winners |
+| `football.py`, `football_gui.py` | football scores from ESPN: the command line and the Football tab |
 | `.schema` | raceform's SQLite table definition (a hidden file) |
-| `data/` | scrapes, racecards, picks and the download cache go here |
+| `data/` | scrapes, racecards, picks and the download caches go here (`data/raw/`, `data/football_cache/`) |
 
 Settings are remembered in `~/.config/atrs/`, `~/.csvtotable_gui.json` and `export_config.json`.
 

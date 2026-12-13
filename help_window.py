@@ -35,6 +35,8 @@ joining, converting and viewing CSV, SQLite and Parquet files.
 - **Racecards**: download today's or a coming day's racecards. See [[Racecards]].
 - **Probable winners**: rank each race's runners using a model built from raceform.csv.
   See [[Probable winners]].
+- **Football**: live football scores, fixtures, league tables and historical results
+  (from ESPN). See [[Football]].
 - **Join CSV files**: stack CSV files into one, or append them to an existing file.
   See [[Join CSV files]].
 - **CSV to table**: turn a CSV into a searchable, sortable web page. See [[CSV to table]].
@@ -119,8 +121,10 @@ races_<dates>.csv and runners_<dates>.csv are written to the Output folder.
 - Click a column heading to sort by it; click again to reverse.
 - **Watch replay** (or double-click a race) plays the replay:
   Racing TV replays play in VLC or ffplay from the start of the race (or in your browser if
-  neither is installed); At The Races replays open on attheraces.com, where you need to be
-  logged in; otherwise the Sporting Life result page opens.
+  neither is installed); Timeform replays (Video column "Timeform") open the race on
+  sportinglife.com, where you need to be logged in with your Sky Bet account; At The Races
+  replays open on attheraces.com, where you need to be logged in; otherwise the Sporting Life
+  result page opens.
 
 ## Saving
 - **Export CSV…** chooses exactly which columns go in a CSV, their order and their headings.
@@ -645,7 +649,9 @@ saved page or a race link (see [[Racecards]]).
 
 ## A replay won't play
 Racing TV replays need VLC or ffplay installed (otherwise they open in the browser). At The
-Races replays open on attheraces.com and need you to be logged in there.
+Races replays open on attheraces.com and need you to be logged in there. Timeform replays open
+on sportinglife.com and need you to be logged in there with your Sky Bet account. A Video column showing "?"
+means Sporting Life says there is a video but hasn't supplied one.
 
 ## Two things writing raceform.csv at once
 Let one finish before starting another (Add to raceform.csv, Fill times & comments, or a Join

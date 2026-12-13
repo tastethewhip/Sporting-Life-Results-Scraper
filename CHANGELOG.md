@@ -1,5 +1,25 @@
 # Changelog
 
+## 3.1.0 – 2026-12-13
+
+New
+- **Football** tab (`football_gui.py`, `football.py`): live scores, fixtures, league tables and
+  historical results from ESPN's free public data (no account or key) for the English and Scottish
+  leagues and cups, the European competitions and the big European leagues. Goal scorers
+  (penalties, own goals) and red cards, auto-refresh that highlights and beeps on a new goal,
+  Team and Live only filters, double-click for ESPN's match page, and Export CSV. Results go back
+  to about 2001; finished days are cached in `data/football_cache/`, so a season fetched once
+  loads instantly after that.
+- `football.py` also works in a terminal: `python football.py -w` to watch today's games,
+  `-t spl` for a table, `--from 2025-08-01 --to 2026-05-31 -l epl --csv epl.csv` for a season.
+
+Scrape results
+- Timeform replays (Sporting Life's own player, since Nov 2026) are recognised: the Video column
+  says "Timeform" and Watch replay opens the race on sportinglife.com, which needs your Sporting
+  Life (Sky Bet) login.
+- A race cached before its replay was attached is fetched again for up to a week, so the video
+  turns up once Sporting Life adds it.
+
 ## 3.0.0 – 2026-11-28
 
 New tabs and tools

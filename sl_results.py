@@ -99,6 +99,7 @@ def race_video(race):
 
     Racing TV replays are plain mp4s with the race's span as a #t=start,end fragment.
     At The Races replays stream through the site's own player, which needs a login.
+    Timeform replays (Sporting Life's own player, since Nov 2026) need a Sporting Life login.
     """
     for v in race.get("videos") or []:
         for a in v.get("artefacts") or []:
@@ -107,6 +108,8 @@ def race_video(race):
                 return "Racing TV", uri
             if v.get("origin") == "AT_THE_RACES":
                 return "ATR", None
+            if v.get("origin") == "TIMEFORM_REPLAY_API":
+                return "Timeform", None
     return ("?", None) if race["race_summary"].get("has_video") else (None, None)
 
 
@@ -124,7 +127,13 @@ def fetch_race(client, raw_dir, ms, rs, refresh):
     race_id = rs["race_summary_reference"]["id"]
     cache = raw_dir / rs["date"] / f"{race_id}.json"
     if cache.exists() and not refresh:
-        return json.loads(cache.read_text())
+        cached = json.loads(cache.read_text())
+        # A race can be cached as soon as it is weighed in, before its replay is attached;
+        # fetch it again for a week in case the video turns up (some never do).
+        waiting = (cached["race_summary"].get("has_video") and not cached.get("videos")
+                   and date.fromisoformat(rs["date"]) >= date.today() - timedelta(days=7))
+        if not waiting:
+            return cached
     path = race_path(rs)
     pp = client.page_props(path)
     race = pp.get("race")
