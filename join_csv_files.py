@@ -131,6 +131,7 @@ def append_rows(header, rows, output_file, key_cols=None, fill_blanks=False):
     Returns:
         tuple: (rows_added, rows_updated, rows_skipped)
     """
+    output_file = os.fspath(output_file)  # a Path works too
     rows = [["" if v is None else str(v) for v in row] for row in rows]
     idx = [header.index(c) for c in key_cols] if key_cols else range(len(header))
 
@@ -182,6 +183,7 @@ def append_rows(header, rows, output_file, key_cols=None, fill_blanks=False):
 
 def _rewrite_filled(output_file, incoming, key, to_add, skipped):
     """Rewrite output_file with blanks filled from incoming, then to_add appended."""
+    output_file = os.fspath(output_file)
     size = os.path.getsize(output_file)
     folder = os.path.dirname(os.path.abspath(output_file))
     if shutil.disk_usage(folder).free < size * 1.1 + 10_000_000:

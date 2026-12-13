@@ -1,5 +1,13 @@
 # Changelog
 
+## 3.1.2 – 2026-12-13
+
+Fixes
+- **Add to raceform.csv** crashed (`TypeError: unsupported operand type(s) for +: 'PosixPath' and 'str'`)
+  whenever the add had to fill in blanks in rows already in raceform.csv, leaving the buttons
+  greyed out until the program was restarted. It now works, and if an add ever fails you get a
+  message saying why and the buttons come back.
+
 ## 3.1.1 – 2026-12-13
 
 Replays

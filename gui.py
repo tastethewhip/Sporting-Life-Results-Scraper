@@ -279,8 +279,9 @@ class ResultsFrame(ttk.Frame):
                 self.q.put(("raceform_done", append_rows(header, rows, RACEFORM_CSV,
                                                             key_cols=["date", "race_id", "horse"],
                                                             fill_blanks=True)))
-            except (OSError, ValueError) as e:
-                self.q.put(("raceform_error", str(e)))
+            except Exception as e:  # any failure must re-enable the buttons and say why
+                self.q.put(("raceform_error", str(e) if isinstance(e, (OSError, ValueError))
+                            else f"{type(e).__name__}: {e}"))
         threading.Thread(target=work, daemon=True).start()
 
     def _fill_blanks(self):
