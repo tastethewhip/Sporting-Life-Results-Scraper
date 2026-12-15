@@ -280,8 +280,13 @@ def predict(m, home, away, league=None, venue=""):
     p = {"H": out["home"], "D": out["draw"], "A": out["away"]}
     out["call"] = max(p, key=p.get)
     out["call_p"] = p[out["call"]]
+    # likely score: the likeliest one that agrees with the call. The likeliest of all is 1-1 in most
+    # games (a win's chance is spread over 1-0, 2-1, 2-0..., a draw's is mostly on 1-1).
+    out["score"], out["score_p"] = next(
+        (s, v) for s, v in out["scores"] if result_code(*map(int, s.split("-"))) == out["call"])
     out["htft"] = htft(lh, la, m.get("half1", 0.45), p)
-    out["htft_call"] = max(out["htft"], key=out["htft"].get)
+    # the likeliest double result that ends in the call, so it agrees with the likely score
+    out["htft_call"] = max((k for k in out["htft"] if k.endswith(out["call"])), key=out["htft"].get)
     return out
 
 
@@ -364,7 +369,7 @@ def recent_form(games, team, before=None, n=6):
 def backtest(games, start, end=None, refit_days=7, stop=None, on_progress=None, **fit_kw):
     """Walk forward from start: refit every refit_days on games before then, predict the next block.
 
-    Returns stats: games, pick right, home-always right, most-likely score right, average log loss
+    Returns stats: games, pick right, home-always right, likely score right, average log loss
     of the 1X2 probabilities, over 2.5 call right, plus per-league counts."""
     end = end or max(g["day"] for g in games) + dt.timedelta(1)
     test = [g for g in games if start <= g["day"] < end]
@@ -388,7 +393,7 @@ def backtest(games, start, end=None, refit_days=7, stop=None, on_progress=None, 
                     s["n"] += 1
                     s["right"] += p["call"] == res
                     s["home"] += res == "H"
-                    s["score"] += p["scores"][0][0] == f"{g['hg']}-{g['ag']}"
+                    s["score"] += p["score"] == f"{g['hg']}-{g['ag']}"
                     s["top3"] += f"{g['hg']}-{g['ag']}" in [x for x, _ in p["scores"][:3]]
                     s["ou"] += (p["over2.5"] > 0.5) == (g["hg"] + g["ag"] > 2.5)
                     s["logloss"] += -math.log(max(pr, 1e-9))
@@ -492,7 +497,7 @@ def main():
             pr = predict(m, f["home_full"], f["away_full"], f["league"], f["venue"])
             print(f"{f['kickoff']:%H:%M} {f['league'][:18]:<18} {f['home_full'][:22]:>22} v "
                   f"{f['away_full'][:22]:<22} H {pr['home']:.0%} D {pr['draw']:.0%} A {pr['away']:.0%}  "
-                  f"{pr['scores'][0][0]} {pr['scores'][0][1]:.0%}")
+                  f"{pr['score']} {pr['score_p']:.0%}")
         return
     last = max(g["day"] for g in games)
     start = last - dt.timedelta(args.days)
@@ -501,7 +506,7 @@ def main():
     print(f"Back-test {start} to {last}: {s['n']} games (half-life {args.half_life}, ridge {args.ridge})")
     print(f"  1X2 pick right {s['right']:.1%} (home win every time {s['home']:.1%}), "
           f"log loss {s['logloss']:.4f}")
-    print(f"  most likely score right {s['score']:.1%}, in top 3 {s['top3']:.1%}, "
+    print(f"  likely score right {s['score']:.1%}, in top 3 {s['top3']:.1%}, "
           f"over/under 2.5 right {s['ou']:.1%}")
     print(f"  HT/FT call right {s['htft']:.1%} (H/H every time {s['htft_hh']:.1%}), "
           f"log loss {s['htft_ll']:.4f}")

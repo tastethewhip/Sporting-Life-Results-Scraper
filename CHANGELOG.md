@@ -1,5 +1,20 @@
 # Changelog
 
+## 3.4.1 – 2026-12-15
+
+Changes
+- **Football predictions: the Likely score now agrees with the Call.** It used to be the likeliest
+  single score, which was 1-1 in most games even when a home win was much likelier than a draw (a
+  win's chance is spread over 1-0, 2-1, 2-0 and so on). It is now the likeliest score for the result
+  called. Over the last 120 days the score shown had the right result in 50% of games (was 37%), and
+  was exactly right in 9% (was 12%, because 1-1 is the most common score). Click a match to see the
+  top 10 scores in order, 1-1 included.
+- **HT/FT agrees too**: it is the likeliest double result that ends in the Call. This changes about
+  3 games in 100, all close ones that used to say D/D; it is right as often as before (31%).
+- The home / draw / away, correct score and HT/FT chances themselves haven't changed.
+- **Export picks** has two new columns, likely_score and likely_score_p.
+- The first Predict after updating is slower, as the back-test is worked out again.
+
 ## 3.4.0 – 2026-12-15
 
 **The API key is only needed for live scores in two leagues: Scottish League One and Scottish

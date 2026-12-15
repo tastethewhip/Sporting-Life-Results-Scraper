@@ -45,15 +45,19 @@ from a model fitted to your football results file, **data/footieform.csv**.
    footieform.csv, and each one gets:
    - **Home % / Draw % / Away %** and the **Call** (the likeliest of the three) with its **Fair**
      odds (decimal: 1 ÷ chance). A bookmaker's price bigger than Fair looks like value.
-   - **Likely score**: the single most likely correct score, and its **Score %**.
+   - **Likely score**: the likeliest correct score that agrees with the Call (a home-win score when
+     the Call is a home win), and its **Score %**. 1-1 is often the likeliest single score even
+     when a home win is much likelier than a draw, because a win's chance is spread over 1-0, 2-1,
+     2-0 and so on; the top 10 list (click the match) shows every score in order.
    - **O2.5 %**: chance of 3 or more goals. **BTTS %**: chance both teams score.
-   - **HT/FT**: the likeliest half-time / full-time double result and its chance, e.g.
+   - **HT/FT**: the likeliest half-time / full-time double result that agrees with the Call
+     (and so with the Likely score), and its chance, e.g.
      D/H 18% = level at half-time, home win at full time.
    - Rows in **bold** are the confident calls: the Call has a 60% or better chance. Most
      calls are 40–55%, so bold picks out games with a clear favourite (still not a certainty:
      a 60% call loses about 4 times in 10).
 3. Click a match for the full **correct score grid** (home goals down, away goals across;
-   * marks the likeliest, [ ] the actual score once played) and, on the right, the expected goals,
+   * marks the Likely score, [ ] the actual score once played) and, on the right, the expected goals,
    the top 10 scores with fair odds, all nine HT/FT double results with fair odds, over/under lines,
    both teams' ratings and recent form.
 
@@ -108,7 +112,7 @@ usual ground get no home advantage. From a terminal: python football_model.py (b
 python football_model.py --day 2026-12-20.
 
 > Football is low-scoring and close: a good model calls about half of all results right and the
-> exact score roughly one game in nine. Treat the percentages as chances, not certainties.
+> exact score roughly one game in ten. Treat the percentages as chances, not certainties.
 """, after="Football")
 TAB_TOPICS["Football predictions"] = "Football predictions"
 
@@ -357,7 +361,7 @@ class FootballPredictFrame(ttk.Frame):
     def _backtest(self, path, games):
         """Back-test stats, cached by results file and its time stamp (it takes a while)."""
         st = path.stat()
-        key = f"{path}|{st.st_mtime}|{st.st_size}|{fm.HALF_LIFE}|{fm.RIDGE_TEAM}|htft"
+        key = f"{path}|{st.st_mtime}|{st.st_size}|{fm.HALF_LIFE}|{fm.RIDGE_TEAM}|htft-call|score-call"
         try:
             cached = json.loads(BACKTEST_CACHE.read_text())
             if cached.get("key") == key:
@@ -580,7 +584,7 @@ class FootballPredictFrame(ttk.Frame):
             tags, result, htft_hit = (), "", ""
             if self._played(fx):
                 hs, as_ = self._score90(fx)
-                hit = f"{hs}-{as_}" == p["scores"][0][0]
+                hit = f"{hs}-{as_}" == p["score"]
                 result = f"{hs}-{as_}" + (" ✓" if hit else "")
                 ht = self._half_time(fx)
                 if ht:
@@ -596,8 +600,8 @@ class FootballPredictFrame(ttk.Frame):
             iid = self.match_tree.insert("", "end", tags=tags, values=(
                 fx["day"].isoformat(), fx["kickoff"].strftime("%H:%M"), fx["league"],
                 fx["home_full"], fx["away_full"], pct(p["home"]), pct(p["draw"]), pct(p["away"]),
-                self._call_text(m), fm.fair_odds(p["call_p"]), p["scores"][0][0],
-                f"{100 * p['scores'][0][1]:.1f}%", pct(p["over2.5"]), pct(p["btts"]),
+                self._call_text(m), fm.fair_odds(p["call_p"]), p["score"],
+                f"{100 * p['score_p']:.1f}%", pct(p["over2.5"]), pct(p["btts"]),
                 f"{p['htft_call']} {pct(p['htft'][p['htft_call']])}{htft_hit}", result))
             self.by_iid[iid] = m
         self._show_results(shown)
@@ -612,7 +616,7 @@ class FootballPredictFrame(ttk.Frame):
             hs, as_ = self._score90(m["fx"])
             res, sc = fm.result_code(hs, as_), f"{hs}-{as_}"
             right += m["p"]["call"] == res
-            score += m["p"]["scores"][0][0] == sc
+            score += m["p"]["score"] == sc
             top3 += sc in [s for s, _ in m["p"]["scores"][:3]]
             home += res == "H"
             ou += (m["p"]["over2.5"] > 0.5) == (hs + as_ > 2.5)
@@ -635,7 +639,7 @@ class FootballPredictFrame(ttk.Frame):
         fx, p = m["fx"], m["p"]
         g = p["grid"]
         actual = self._score90(fx) if self._played(fx) else None
-        best = p["scores"][0][0]
+        best = p["score"]
         self.grid_title.set(f"Correct score %: {fx['home_full']} (down) v {fx['away_full']} (across)")
         self.grid_tree.delete(*self.grid_tree.get_children())
         for i in range(GRID + 1):
@@ -736,7 +740,8 @@ class FootballPredictFrame(ttk.Frame):
         if not p:
             return
         fields = ["date", "time", "league", "home", "away", "p_home", "p_draw", "p_away", "call",
-                  "fair", "xg_home", "xg_away", "score_1", "score_1_p", "score_2", "score_2_p",
+                  "fair", "xg_home", "xg_away", "likely_score", "likely_score_p",
+                  "score_1", "score_1_p", "score_2", "score_2_p",
                   "score_3", "score_3_p", "over2.5", "btts", "htft_call",
                   *[f"htft_{h}{f}" for h in "HDA" for f in "HDA"], "result_90", "half_time", "espn_id"]
         try:
@@ -751,7 +756,8 @@ class FootballPredictFrame(ttk.Frame):
                     w.writerow([fx["day"], fx["kickoff"].strftime("%H:%M"), fx["league"], fx["home_full"],
                                 fx["away_full"], f"{pr['home']:.4f}", f"{pr['draw']:.4f}", f"{pr['away']:.4f}",
                                 self._call_text(m), fm.fair_odds(pr["call_p"]), f"{pr['xg_home']:.2f}",
-                                f"{pr['xg_away']:.2f}", sc[0][0], f"{sc[0][1]:.4f}", sc[1][0],
+                                f"{pr['xg_away']:.2f}", pr["score"], f"{pr['score_p']:.4f}",
+                                sc[0][0], f"{sc[0][1]:.4f}", sc[1][0],
                                 f"{sc[1][1]:.4f}", sc[2][0], f"{sc[2][1]:.4f}", f"{pr['over2.5']:.4f}",
                                 f"{pr['btts']:.4f}", pr["htft_call"],
                                 *[f"{pr['htft'][f'{h}/{f}']:.4f}" for h in "HDA" for f in "HDA"],
