@@ -42,7 +42,7 @@ football (**footieform.csv**), and has tools for joining, converting and viewing
 - **Probable winners**: rank each race's runners using a model built from raceform.csv.
   See [[Probable winners]].
 - **Football**: live football scores, fixtures, league tables and historical results
-  (from ESPN), and adding results to footieform.csv. See [[Football]].
+  (from ESPN, and SportAPI for Scottish League One and Two), and adding results to footieform.csv. See [[Football]].
 - **Football predictions**: home / draw / away and correct-score percentages for coming
   matches, from a model built from footieform.csv. See [[Football predictions]].
 - **Join CSV files**: stack CSV files into one, or append them to an existing file.
@@ -620,7 +620,8 @@ After that, **Update results file** on the Football predictions tab keeps it up 
 - **home_scorers**, **away_scorers**: scorers with the minute (pen = penalty, og = own goal).
 - **red_cards**: players sent off, with the minute and team.
 - **venue**, **attendance**: the ground and the crowd.
-- **espn_id**, **url**: ESPN's number for the game and its match page.
+- **espn_id**, **url**: ESPN's number for the game and its match page. For Scottish League One
+  and Two, **url** shows where the game came from: SportAPI or football-data.co.uk.
 - **home_ht**, **away_ht**: the half-time score.
 
 ## Blanks that are normal
@@ -628,17 +629,23 @@ After that, **Update results file** on the Football predictions tab keeps it up 
 - **home_scorers**, **away_scorers**: that side didn't score, or ESPN didn't list the scorers.
 - **red_cards**: nobody was sent off.
 - **home_ht**, **away_ht**: worked out from the scorers' minutes, so blank if any are missing.
-- **scorers**, **venue**, **attendance**, **espn_id**: Scottish League One and Two games from
-  football-data.co.uk have none of these.
+- **venue**, **attendance**, **espn_id**: Scottish League One and Two games since September 2025
+  have none of these. They only have scorers and red cards if you have a SportAPI key.
 
 ## How games are matched
-A game is already there if its **espn_id** matches. Games from football-data.co.uk are matched
-by date, league and teams instead. Games already there aren't added again, but their
+A game is already there if its **espn_id** matches. Games from SportAPI and football-data.co.uk
+are matched by date, league and teams instead. Games already there aren't added again, but their
 blank cells are filled in. Values already in the file are never changed.
 
 ## Order
 New games go on the end, so the file isn't always in date order. That doesn't matter: the
 model sorts the games itself.
+
+## Sharing the file
+SportAPI's terms let you use its data yourself, but not pass the raw data on as a feed. If you
+publish footieform.csv, leave out what came from SportAPI. From a terminal, in the program folder:
+python -c "import football_data as f; f.public_copy('data/footieform.csv', 'public.csv')"
+makes a copy with football-data's version of those games instead.
 
 > Games that went to extra time are predicted and checked on their 90-minute score, which is
 > worked out from the scorers' minutes.
@@ -657,7 +664,7 @@ Everything lives in the program folder (atrs).
   - footieform.csv: your football results, used by [[Football predictions]]. See
     [[footieform.csv explained]].
   - football_picks_<date>.csv: from [[Football predictions]].
-  - football_cache/: saved ESPN days, so fetching them again is instant.
+  - football_cache/: saved ESPN and SportAPI days, so fetching them again is instant.
   - winners_model_<name>.pkl: the saved winners model.
   - raw/: the saved copies (cache) of each race page and horse.
 - **raceform/form_2015-present/form_2015-present/raceform.csv**: your main results file. See [[raceform.csv explained]].
@@ -668,6 +675,7 @@ Everything lives in the program folder (atrs).
 
 ## Remembered settings (in your home folder)
 - ~/.config/atrs/gui_view.json: which tabs are shown, and the saved default view (View menu).
+- ~/.config/atrs/sportapi_key: your SportAPI key, if you have one (see [[Football]]).
 - ~/.config/atrs/convert_gui.json: the Convert data schema file.
 - ~/.join_csv_gui.json: Join CSV files' output file and options.
 - ~/.csvtotable_gui.json: CSV to table settings and colours.
@@ -756,7 +764,11 @@ You need to make the results file first. See [[footieform.csv explained]].
 ## Football predictions: a league or match is missing
 Only leagues already in footieform.csv are predicted. To start a new one, fetch its past season
 on the [[Football]] tab and press **Add to footieform.csv**. Postponed games are left out.
-Scottish League One and Two fixtures only appear a few days ahead.
+Without a SportAPI key, Scottish League One and Two fixtures only appear a few days ahead.
+
+## Football: no live scores for Scottish League One or Two
+These need a free SportAPI key: see [[Football]]. If you have one, **Fetch** and look in the box at
+the bottom of the tab, which says if the key was refused or the day's requests are used up.
 
 ## Football predictions: the first Predict is slow
 The back-test is run again whenever footieform.csv has changed. After that it is saved, so the

@@ -162,8 +162,34 @@ def fetch(aliases, start, end=None, progress=None, stop=None, use_cache=True):
     return games, errors
 
 
+def add_scottish(aliases, start, end, games, errors, **kw):
+    """Put in Scottish League One / Two, which ESPN no longer lists (from sportapi.py or
+    football_data.py). A problem is added to errors. Returns the games in order."""
+    wanted = [a for a in aliases if a in ('sl1', 'sl2')]
+    if not wanted:
+        return games
+    try:
+        import sportapi
+        extra, problem = sportapi.scottish(wanted, start, end or start, games, **kw)
+    except Exception as e:  # these two leagues shouldn't stop the others
+        extra, problem = [], e
+    if problem:
+        errors.append((wanted[0], start, problem))
+    order = {a: i for i, a in enumerate(LEAGUES)}
+    return sorted(games + extra, key=lambda g: (g['kickoff'], order.get(g['alias'], 99), g['home']))
+
+
 def fetch_table(alias):
     """League table(s) for a league: [(group name, [row dicts sorted by position])]."""
+    if alias in ('sl1', 'sl2'):  # ESPN's are stuck at September 2025
+        import football_data
+        import sportapi
+        if sportapi.key():
+            try:
+                return sportapi.table(alias)
+            except OSError:
+                pass
+        return football_data.table(alias)
     code, name = LEAGUES[alias]
     d = get(TABLE_API.format(code))
     out = []
@@ -253,8 +279,10 @@ def score_text(g):
 
 def half_time(g):
     """(home, away) goals at half-time from the scorers' minutes, or ('', '') if they're incomplete."""
-    if g.get('source') == 'football-data':  # no scorers: the half-time score comes with the game
-        return g['ht'] if g.get('ht') else ('', '')
+    if g.get('ht'):  # football-data and SportAPI games come with it
+        return g['ht']
+    if g.get('source') == 'football-data':  # no scorers to work it out from
+        return '', ''
     if g['state'] != 'post' or g['hs'] == '' or g['as'] == '':
         return '', ''
     out = []
@@ -452,6 +480,7 @@ def main():
 
         games, errors = fetch(aliases, start, end, progress if n > 20 else None,
                               use_cache=not args.no_cache)
+        games = add_scottish(aliases, start, end, games, errors, use_cache=not args.no_cache)
         if tell and n > 20:
             print('\r' + ' ' * 30 + '\r', end='', file=sys.stderr)
         for a, d, e in errors[:5]:
@@ -471,6 +500,7 @@ def main():
     while True:
         day = parse_day(args.date)  # again each round, so a watch left running rolls over at midnight
         games, errors = fetch(aliases, day, use_cache=not args.no_cache)
+        games = add_scottish(aliases, day, day, games, errors, use_cache=not args.no_cache)
         err = errors[0][2] if errors and len(errors) == len(aliases) else None
         lines, scores = render(filter_games(games, args), args, prev, flashes)
         if args.league:  # only complain about leagues asked for by name

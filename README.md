@@ -1,4 +1,4 @@
-# Sporting Life Results Scraper 3.0.0
+# Sporting Life Results Scraper
 
 Scrapes UK/IRE (and international) horse racing results and racecards from sportinglife.com
 (results go back to about February 2005), keeps a big Racing Post-style results file
@@ -46,6 +46,23 @@ If you don't have one, a full copy (2015 onwards, plus 1988–2014 archives) is 
 **Add to raceform.csv** on the Scrape results tab then keeps it up to date. The Probable winners
 tab and the other tools also let you browse to a file somewhere else.
 
+## Live Scottish League One and Two scores (your own API key)
+
+Everything else works without a key. ESPN no longer lists these two leagues, so live scores for
+them come from [SportAPI](https://sportapi.ai), and **you need your own API key. None is included.**
+
+1. Make a free account at sportapi.ai and create a key (no card needed; 1,000 requests a day and
+   7,000 a month when this was written).
+2. On the **Football** tab press **SportAPI key…**, paste it and press OK, then **Fetch**.
+
+The key is saved in `~/.config/atrs/sportapi_key`, outside the program folder. Don't share it or
+put it in a public repository: SportAPI's terms forbid sharing keys and allow one free account per
+person. Without a key the two leagues come from football-data.co.uk, with results a day or two
+after the games and no live scores.
+
+SportAPI's terms also don't allow passing on its raw data as a feed. If you publish your
+`footieform.csv`, see "Sharing the file" on the **footieform.csv explained** help page.
+
 ## Run
 
     python gui.py                                                      # everything
@@ -57,6 +74,7 @@ tab and the other tools also let you browse to a file somewhere else.
     python football.py -w                                              # live football scores (--help for more)
     python football_model.py --day 2026-12-20                          # football predictions for a day
     python football_data.py                                            # add Scottish League One / Two (football-data.co.uk)
+    python sportapi.py                                                 # check your SportAPI key (--add: add its games)
 
 ## The tabs
 
@@ -66,12 +84,13 @@ tab and the other tools also let you browse to a file somewhere else.
 - **Probable winners**: ranks each race's runners with a model fitted to raceform.csv, and checks
   the picks against the results afterwards.
 - **Football**: live football scores, fixtures, league tables and historical results (back to
-  about 2001) from ESPN, with auto-refresh and CSV export. No account or key needed.
-  **Add to footieform.csv** keeps your football results file up to date. Scottish League One and
-  Two come from football-data.co.uk (fixtures and results, no live scores).
+  about 2001) from ESPN, with auto-refresh and CSV export. No account or key needed,
+  except for live scores in Scottish League One and Two, which need your own free SportAPI key
+  (see above). **Add to footieform.csv** keeps your football results file up to date.
 - **Football predictions**: home / draw / away, correct score and half-time / full-time chances
   for coming matches, from a model fitted to `data/footieform.csv`, checked against the results
-  afterwards. Scottish League One and Two, which ESPN no longer lists, come from football-data.co.uk.
+  afterwards. Scottish League One and Two, which ESPN no longer lists, come from
+  SportAPI (with your own key) or football-data.co.uk.
 - **Join CSV files**: stack CSV files into one, or append them to an existing file.
 - **CSV to table**: turn a CSV into a searchable, sortable web page (csvtotable).
 - **Convert data**: convert between CSV, SQLite and Parquet, and preview files.
@@ -99,6 +118,7 @@ page for every tab plus a suggested **Daily routine**.
 | `football.py`, `football_gui.py` | football scores from ESPN: the command line and the Football tab |
 | `football_model.py`, `football_predict_gui.py` | the football predictions model (also command line) and its tab |
 | `football_data.py` | Scottish League One and Two results and fixtures from football-data.co.uk |
+| `sportapi.py` | live scores for the same two leagues from SportAPI, with your own key |
 | `.schema` | raceform's SQLite table definition (a hidden file) |
 | `data/` | scrapes, racecards, picks and the download caches go here (`data/raw/`, `data/football_cache/`) |
 

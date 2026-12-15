@@ -1,5 +1,30 @@
 # Changelog
 
+## 3.4.0 – 2026-12-15
+
+**You need your own API key for the new live scores.** None is included. Make a free account at
+[sportapi.ai](https://sportapi.ai), create a key (no card needed), then press **SportAPI key…** on the
+Football tab and paste it. Don't share your key: SportAPI's terms don't allow it. Everything
+else works without one, and without a key these two leagues still come from football-data.co.uk.
+
+New
+- **Live scores for Scottish League One and League Two** from SportAPI (`sportapi.py`), with the
+  minute, scorers, penalties, own goals and red cards. ESPN stopped listing them in September 2025.
+- **SportAPI key…** button on the Football tab, to add, change or remove your key. It is saved in
+  your home folder, not the program folder.
+- **Football predictions** uses SportAPI for these leagues' fixtures and results if you have a key.
+- **footieform.csv** gets their scorers and red cards. `python sportapi.py --add` fills them in for
+  games since September 2025 that came from football-data.
+
+Fixes
+- The Scottish League One and Two **league tables** showed ESPN's from September 2025. They are now
+  current: from SportAPI, or worked out from football-data's results without a key.
+- The `scores` command shows these two leagues.
+
+Changes
+- Double-clicking a Scottish League One or Two game opens the league's BBC Sport scores page.
+- Help: getting and using a key, request limits, and what to leave out if you publish footieform.csv.
+
 ## 3.3.3 – 2026-12-15
 
 Fixes

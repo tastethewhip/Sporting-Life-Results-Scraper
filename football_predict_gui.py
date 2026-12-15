@@ -14,6 +14,7 @@ from tkinter import filedialog, messagebox, ttk
 import football as fb
 import football_data as fd
 import football_model as fm
+import sportapi
 from help_window import TAB_TOPICS, topic
 
 HERE = Path(__file__).resolve().parent
@@ -81,14 +82,17 @@ To start predicting a new league, tick it on the Football tab, fetch its past se
 **Add to footieform.csv**.
 
 ## Scottish League One and League Two
-ESPN stopped listing these two leagues in September 2025, so they come from
-**football-data.co.uk** instead: results (full-time and half-time scores, no scorers) and the
-fixtures for the next few days. **Update results file** adds this season's games for them too.
-football-data's short team names (e.g. "Queen of Sth") are changed to ESPN's ("Queen of the
-South"), so a team moving to or from the Championship stays one team. football-data usually adds
-results a day or two after the games, and its fixtures list only covers the coming few days.
-From a terminal: python football_data.py (add every season since 2023-24),
-python football_data.py --names (show how the names are matched).
+ESPN stopped listing these two leagues in September 2025. With a key (see [[Football]]) they come
+from **SportAPI**: fixtures, live scores, results and scorers. Without one they come from
+**football-data.co.uk**: fixtures for the next few days, and results a day or two after the games
+with no scorers. **Update results file** adds them from both, so nothing is missed.
+
+Team names are changed to ESPN's (e.g. "Queen of Sth" to "Queen of the South"), so a team moving to
+or from the Championship stays one team. From a terminal:
+- python sportapi.py (check your key), python sportapi.py --add (add every game since August 2025,
+  and fill in the scorers of games already there)
+- python football_data.py (add every season since 2023-24 from football-data)
+- python football_data.py --names (show how the names are matched)
 
 **Export picks…** saves the matches shown as a CSV (football_picks_<date>.csv).
 
@@ -382,7 +386,7 @@ class FootballPredictFrame(ttk.Frame):
         def work():
             try:
                 fresh = {f["id"]: f for f in self._fetch(aliases, days[0], days[-1])}
-                if any(m["fx"].get("source") == "football-data" for m in self.matches):
+                if any(m["fx"].get("source") for m in self.matches):
                     fresh.update({f["id"]: f for f in self._fd_fixtures(self.rows, days[0], days[-1], [])})
                 self.q.put(("checked", fresh))
             except InterruptedError:
@@ -392,18 +396,24 @@ class FootballPredictFrame(ttk.Frame):
         threading.Thread(target=work, daemon=True).start()
 
     def _fd_fixtures(self, rows, start, end, espn):
-        """Scottish League One / Two games from football-data.co.uk, for leagues in the results file
-        that ESPN gave nothing for."""
+        """Scottish League One / Two games from SportAPI or football-data.co.uk, for leagues in the
+        results file that ESPN gave nothing for."""
         want = {r["league"] for r in rows} & fd.LEAGUES
-        want -= {f["league"] for f in espn}
         if not want:
             return []
         try:
-            got = [f for f in fd.fixtures(start, end, rows) if f["league"] in want]
-        except Exception as e:  # a football-data problem shouldn't stop the ESPN predictions
-            self.q.put(("log", f"football-data.co.uk: {e}"))
+            got, problem = sportapi.scottish([sportapi.ALIASES[n] for n in want], start, end, espn, rows,
+                                             stop=lambda: self.stop_flag)
+        except Exception as e:  # a problem here shouldn't stop the ESPN predictions
+            self.q.put(("log", f"Scottish League One / Two: {e}"))
             return []
-        self.q.put(("log", f"{len(got)} {' / '.join(sorted(want))} game(s) from football-data.co.uk"))
+        if self.stop_flag:
+            raise InterruptedError
+        if problem:
+            self.q.put(("log", f"{problem}; using football-data.co.uk"))
+        if got:
+            where = "SportAPI" if any(g["source"] == "sportapi" for g in got) else "football-data.co.uk"
+            self.q.put(("log", f"{len(got)} Scottish League One / Two game(s) from {where}"))
         return got
 
     def _stop(self):
@@ -431,7 +441,8 @@ class FootballPredictFrame(ttk.Frame):
                 f"Fetch {', '.join(fb.LEAGUES[a][1] for a in aliases)} from {start} to {end} "
                 f"and add the finished games to\n{path}?\n\n"
                 "Games already in it aren't added again; fixtures saved earlier get their scores."
-                + ("\n\nScottish League One and Two come from football-data.co.uk (this season)."
+                + ("\n\nScottish League One and Two come from SportAPI (if you have a key) and "
+                   "football-data.co.uk."
                    if {r["league"] for r in rows} & fd.LEAGUES else ""),
                 parent=self):
             return
@@ -444,6 +455,14 @@ class FootballPredictFrame(ttk.Frame):
                 fetched = self._fetch(aliases, start, end)
                 added, updated, skipped = fm.add_games(fetched, path)
                 if {r["league"] for r in rows} & fd.LEAGUES:
+                    if sportapi.key():  # first, as it has the scorers; football-data fills any gaps
+                        self.q.put(("progress", (0.9, "Fetching SportAPI…")))
+                        try:
+                            got = sportapi.games(start, end, rows, stop=lambda: self.stop_flag)
+                            a, u, s = sportapi.add_games(got, path)
+                            added, updated, skipped = added + a, updated + u, skipped + s
+                        except sportapi.SportAPIError as e:
+                            self.q.put(("log", f"{e}; using football-data.co.uk"))
                     self.q.put(("progress", (0.95, "Fetching football-data.co.uk…")))
                     season = fd.current_season(start)
                     a, u, s = fd.add_to_file(path, season, log=lambda m: self.q.put(("log", m)))
@@ -534,7 +553,7 @@ class FootballPredictFrame(ttk.Frame):
     @staticmethod
     def _half_time(fx):
         """(home, away) goals at half-time from the scorers' minutes, or None if they're incomplete."""
-        if fx.get("source") == "football-data":
+        if fx.get("ht") or fx.get("source") == "football-data":
             return fx.get("ht")
         hs, as_ = int(fx["hs"]), int(fx["as"])
         sides = [[fm.minute(t) for t, red in fx[f"{side}_events"] if not red] for side in ("home", "away")]
@@ -643,6 +662,8 @@ class FootballPredictFrame(ttk.Frame):
         if fx.get("source") == "football-data":
             lines.append(("note", "Fixture and result from football-data.co.uk (ESPN doesn't list "
                                   "this league): no scorers.\n"))
+        elif fx.get("source") == "sportapi":
+            lines.append(("note", "Fixture and result from SportAPI (ESPN doesn't list this league).\n"))
         if actual:
             lines.append(("up" if fm.result_code(*actual) == p["call"] else "down",
                           f"Result (90 min) {actual[0]}-{actual[1]}"

@@ -32,7 +32,8 @@ FIRST_SEASON = 2023       # 2023-24
 SCOTTISH = ("Scottish",)  # leagues whose ESPN team names are candidates for matching
 # Short names whose ESPN spelling isn't close enough to guess; used only if ESPN has that team
 KNOWN = {"Airdrie Utd": "Airdrieonians", "Queen of Sth": "Queen of the South",
-         "Inverness C": "Inverness Caledonian Thistle", "Spartans": "Spartans FC",
+         "Inverness C": "Inverness Caledonian Thistle",
+         "Inverness CT": "Inverness Caledonian Thistle", "Spartans": "Spartans FC",
          "Morton": "Greenock Morton", "Hamilton": "Hamilton Academical", "Alloa": "Alloa Athletic",
          "Elgin": "Elgin City", "Forfar": "Forfar Athletic", "Stirling": "Stirling Albion",
          "Dunfermline": "Dunfermline Athletic", "Queens Park": "Queen's Park", "Ayr": "Ayr United",
@@ -190,18 +191,55 @@ def fixtures(start, end, rows):
     return out
 
 
-def for_leagues(aliases, start, end, espn_games, path=fm.RESULTS_CSV):
-    """football-data games for the League One / Two aliases among `aliases` that ESPN gave nothing
-    for (team names matched to ESPN's using the results file, if there is one)."""
-    want = {fb.LEAGUES[a][1] for a in aliases if a in fb.LEAGUES} & LEAGUES
-    want -= {g["league"] for g in espn_games}
-    if not want:
-        return []
-    try:
-        rows = fm.read_results(path)
-    except (OSError, ValueError):
-        rows = []
-    return [g for g in fixtures(start, end, rows) if g["league"] in want]
+def table(alias):
+    """This season's table worked out from the results, in the shape of football.fetch_table
+    (points deductions aren't known)."""
+    name = fb.LEAGUES[alias][1]
+    div, year = next(d for d, n in DIVS.items() if n == name), current_season()
+    t = {}
+    for g in season_games(div, year):
+        hs, as_ = int(g["home_score"]), int(g["away_score"])
+        for team, f, a in ((g["home"], hs, as_), (g["away"], as_, hs)):
+            r = t.setdefault(team, dict.fromkeys(("p", "w", "d", "l", "f", "a"), 0))
+            r["p"] += 1
+            r["w" if f > a else "l" if f < a else "d"] += 1
+            r["f"] += f
+            r["a"] += a
+    rows = [{"team": k, **r, "gd": r["f"] - r["a"], "pts": 3 * r["w"] + r["d"]} for k, r in t.items()]
+    rows.sort(key=lambda r: (-r["pts"], -r["gd"], -r["f"], r["team"]))
+    for i, r in enumerate(rows, 1):
+        r["pos"], r["gd"] = str(i), f"{r['gd']:+d}" if r["gd"] else "0"
+    return [(f"{year}-{(year + 1) % 100:02d} {name}", rows)] if rows else []
+
+
+SPORTAPI = "https://sportapi.ai/"
+
+
+def public_copy(src, dst, log=print):
+    """A copy of the results file without anything from SportAPI, whose terms don't allow its raw
+    data to be passed on as a feed: its games are swapped for football-data's (which can be a day or
+    two behind) and scorers etc. it filled in on football-data's games are blanked again."""
+    with open(src, newline="", encoding="utf-8-sig") as f:
+        reader = csv.DictReader(f)
+        fields, rows = reader.fieldnames, list(reader)
+    out, dropped = [], []
+    for r in rows:
+        if r["url"].startswith(SPORTAPI):
+            dropped.append(r["date"])
+            continue
+        if r["url"].startswith(BASE):
+            r.update(home_scorers="", away_scorers="", red_cards="")
+        out.append(r)
+    with open(dst, "w", newline="", encoding="utf-8-sig") as f:
+        w = csv.DictWriter(f, fieldnames=fields)
+        w.writeheader()
+        w.writerows(out)
+    added = 0
+    if dropped:
+        seasons = [current_season(dt.date.fromisoformat(d)) for d in (min(dropped), max(dropped))]
+        added = add_to_file(dst, *seasons, log=lambda m: None)[0]
+    log(f"  football/footieform.csv: {len(dropped)} SportAPI game(s) left out, {added} put in from football-data")
+    return len(dropped), added
 
 
 def fixture(league, day, hh, mm, home, away, score=None, ht=None):
@@ -212,7 +250,8 @@ def fixture(league, day, hh, mm, home, away, score=None, ht=None):
             "kickoff": ko, "day": day, "home": home, "away": away, "home_full": home, "away_full": away,
             "hid": home, "aid": away, "hs": score[0] if score else "", "as": score[1] if score else "",
             "hpen": None, "apen": None, "details": [], "venue": "", "attendance": "",
-            "url": BASE + "scotlandm.php", "home_events": [], "away_events": [], "ht": ht,
+            "url": BASE + "scotlandm.php",
+            "page": "https://www.bbc.co.uk/sport/football/" + league.lower().replace(" ", "-") + "/scores-fixtures", "home_events": [], "away_events": [], "ht": ht,
             "source": "football-data"}
 
 

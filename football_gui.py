@@ -1,4 +1,5 @@
-"""Football tab for gui.py: live scores and historical results from ESPN (football.py)."""
+"""Football tab for gui.py: live scores and historical results from ESPN (football.py), with
+Scottish League One and Two from SportAPI (sportapi.py) or football-data.co.uk (football_data.py)."""
 import queue
 import threading
 import time
@@ -6,11 +7,12 @@ import tkinter as tk
 import webbrowser
 from datetime import date, timedelta
 from pathlib import Path
-from tkinter import filedialog, messagebox, ttk
+from tkinter import filedialog, messagebox, simpledialog, ttk
 
 import football as fb
 import football_data as fdata
 import football_model as fmodel
+import sportapi
 from help_window import TAB_TOPICS, topic
 
 HERE = Path(__file__).resolve().parent
@@ -35,7 +37,7 @@ for the UK leagues and cups, the European competitions and the big European leag
 3. Press **Fetch**. Each game shows its kick-off time, the minute (green) while it is being
    played, HT, or FT, with the scorers (pen = penalty, og = own goal) and any red cards.
 
-Double-click a game to open ESPN's match page with line-ups and statistics.
+Double-click a game to open its ESPN match page with line-ups and statistics.
 Click a column heading to sort by it.
 
 ## Following live games
@@ -45,11 +47,32 @@ isn't being played right now; **Team** shows only games with a team whose name c
 what you type (e.g. celtic, man u).
 
 ## Scottish League One and League Two
-ESPN stopped listing these two leagues in September 2025, so when they are ticked and ESPN has
-nothing for them, their games come from **football-data.co.uk** instead: fixtures for the next
-few days and results (with the half-time score) a day or two after the games. There are no live
-scores, scorers, red cards or match pages for them; double-click opens football-data's Scotland
-page. **Add to footieform.csv** adds them too (the whole season, matched by date and teams).
+ESPN stopped listing these two leagues in September 2025. They can come from two other places:
+- **SportAPI** (sportapi.ai), if you give the program a key: live scores, scorers, red cards and
+  the current table. Scores change about once a minute. It has games from August 2025.
+- **football-data.co.uk**, if there is no key or SportAPI can't be reached: fixtures for the next
+  few days, and results (with the half-time score) a day or two after the games. There are no
+  live scores, scorers or red cards.
+
+To get live scores:
+1. Make a free account at sportapi.ai and create a key there (no card is needed).
+2. Press **SportAPI key…**, paste the key and press OK.
+3. Press **Fetch**. If the key doesn't work, the reason is in the box at the bottom of the tab.
+
+The free account allows 1,000 requests a day and 7,000 a month. Following a Saturday afternoon
+with **Auto-refresh** uses a few hundred at most. Scorers are asked for when a score changes and
+otherwise every 10 minutes, so a red card can take that long to show. If the day's requests run
+low, scores carry on without scorers; if they run out, football-data is used until
+midnight (UTC).
+
+> Everyone needs their own key: none comes with the program. SportAPI doesn't allow keys to be
+> shared, and allows one free account per person.
+
+Keep your key to yourself. It is saved in your home folder, not the program folder. To remove it,
+press **SportAPI key…** and OK with the box empty.
+
+Double-clicking one of these games opens the league's BBC Sport scores page.
+**Add to footieform.csv** adds them too, matched by date and teams.
 
 ## Historical results
 ESPN has results back to about 2001 for the English and Scottish leagues. Pick a long range
@@ -71,7 +94,9 @@ To keep it up to date, fetch the days since you last added (or **Last 7 days**) 
 league, status, teams, score, penalties, scorers, red cards, venue, attendance and the ESPN link.
 
 ## League tables
-Choose a league next to **League table** and press the button for the current table.
+Choose a league next to **League table** and press the button for the current table. Without a
+SportAPI key, the Scottish League One and Two tables are worked out from football-data's results,
+so they can be a day or two behind and don't include points deductions.
 
 ## From a terminal
 The same is available as a command, **scores** (football.py):
@@ -174,6 +199,7 @@ class FootballFrame(ttk.Frame):
         self.table_var = tk.StringVar(value=fb.LEAGUES["epl"][1])
         ttk.Combobox(bar, textvariable=self.table_var, state="readonly", width=22,
                      values=[n for _, n in fb.LEAGUES.values()]).pack(side="left")
+        ttk.Button(bar, text="SportAPI key…", command=self._set_key).pack(side="left", padx=(8, 0))
         self.progress = ttk.Progressbar(bar, mode="determinate")
         self.progress.pack(side="left", fill="x", expand=True, padx=8)
         self.status_var = tk.StringVar(value="Ready")
@@ -219,6 +245,22 @@ class FootballFrame(ttk.Frame):
         self.log_text.insert("end", time.strftime("%H:%M:%S ") + text + "\n")
         self.log_text.see("end")
         self.log_text.configure(state="disabled")
+
+    def _set_key(self):
+        have = sportapi.key()
+        text = simpledialog.askstring(
+            "SportAPI key", "Live scores for Scottish League One and League Two come from sportapi.ai,\n"
+            "which needs your own key (free). Sign up there, then paste the key here.\n\n"
+            + (f"A key ending …{have[-4:]} is saved. OK with the box empty removes it." if have
+               else "No key is saved, so these leagues come from football-data.co.uk."), parent=self)
+        if text is None:
+            return
+        try:
+            sportapi.save_key(text)
+        except OSError as e:
+            messagebox.showerror("SportAPI key", str(e), parent=self)
+            return
+        self._log("SportAPI key saved: press Fetch to use it." if text.strip() else "SportAPI key removed.")
 
     def _set_range(self, back, span):
         end = date.today() - timedelta(days=back)
@@ -301,13 +343,10 @@ class FootballFrame(ttk.Frame):
                                      progress=lambda d, n: self.q.put(("progress", (d, n))),
                                      stop=lambda: self.stop_flag, use_cache=use_cache)
             if not self.stop_flag:
-                try:  # Scottish League One / Two: ESPN stopped listing them, so football-data.co.uk
-                    extra = fdata.for_leagues(leagues, start, end, games)
-                except Exception as e:
-                    extra = []
-                    errors.append((next(a for a in leagues if a in ("sl1", "sl2")), start, e))
-                if extra:
-                    games = sorted(games + extra, key=lambda g: (g["kickoff"], g["league"], g["home"]))
+                # Scottish League One / Two: ESPN stopped listing them, so SportAPI or football-data
+                games = fb.add_scottish(leagues, start, end, games, errors, use_cache=use_cache,
+                                        stop=lambda: self.stop_flag,
+                                        progress=lambda d, n: self.q.put(("progress", (d, n))))
             self.q.put(("done", (games, errors, auto)))
         except Exception as e:  # shouldn't happen: fetch collects per-request errors
             self.q.put(("error", e))
@@ -468,8 +507,8 @@ class FootballFrame(ttk.Frame):
     def _open_match(self, event):
         iid = self.tree.identify_row(event.y)
         g = self.by_iid.get(iid)
-        if g and g["url"]:
-            webbrowser.open(g["url"])
+        if g and (g.get("page") or g["url"]):
+            webbrowser.open(g.get("page") or g["url"])
 
     def _export(self):
         games = [self.by_iid[i] for i in self.tree.get_children()]
@@ -508,6 +547,8 @@ class FootballFrame(ttk.Frame):
         def work():
             try:
                 added = fmodel.add_games([g for g in done if not g.get("source")], path)
+                more = sportapi.add_games([g for g in done if g.get("source") == "sportapi"], path)
+                added = tuple(a + b for a, b in zip(added, more))
                 if fd_days:  # football-data games go in the football-data way (matched by date and teams)
                     more = fdata.add_to_file(path, fdata.current_season(fd_days[0]),
                                              fdata.current_season(fd_days[-1]), log=lambda m: None)
