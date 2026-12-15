@@ -88,8 +88,11 @@ def finished(rows):
             elif r["status"] == "AET":
                 continue  # scorers missing: the 90-minute score can't be known
             # (on penalties with scorers missing it was level after 90 or 120: keep the level score)
-        hh = first_half(r.get("home_scorers"), int(r["home_score"]))
-        ha = first_half(r.get("away_scorers"), int(r["away_score"]))
+        if r.get("home_ht", "") != "" and r.get("away_ht", "") != "":
+            hh, ha = int(r["home_ht"]), int(r["away_ht"])  # stored (football-data games have no scorers)
+        else:
+            hh = first_half(r.get("home_scorers"), int(r["home_score"]))
+            ha = first_half(r.get("away_scorers"), int(r["away_score"]))
         out.append({"day": dt.date.fromisoformat(r["date"]), "league": r["league"], "home": r["home"],
                     "away": r["away"], "hg": hg, "ag": ag, "venue": r.get("venue", ""),
                     "id": r.get("espn_id", ""),
@@ -423,8 +426,43 @@ def add_games(games, path=RESULTS_CSV):
     rows = [fb.to_row(g) for g in games if g["state"] == "post" and fb.to_row(g)["status"] in FINISHED]
     if not rows:
         return 0, 0, 0
+    upgrade_file(path)
     return append_rows(fb.FIELDS, [[r[f] for f in fb.FIELDS] for r in rows], path,
                        key_cols=["espn_id"], fill_blanks=True)
+
+
+def upgrade_file(path=RESULTS_CSV):
+    """Bring an older results file up to football.FIELDS (3.2.0 files lack home_ht / away_ht).
+
+    Missing columns are added; the half-time scores are worked out from the scorers' minutes where
+    every goal is listed. Rewritten through a temporary file, so a failure leaves the old one.
+    Returns True if the file was changed."""
+    import football as fb
+    path = Path(path)
+    if not path.exists() or path.stat().st_size == 0:
+        return False
+    with open(path, newline="", encoding="utf-8-sig") as f:
+        reader = csv.DictReader(f)
+        header = [h.strip() for h in (reader.fieldnames or [])]
+        if header == fb.FIELDS:
+            return False
+        if not set(header) <= set(fb.FIELDS):
+            raise ValueError(f"{path} has columns this version doesn't know: "
+                             f"{', '.join(sorted(set(header) - set(fb.FIELDS)))}")
+        rows = list(reader)
+    for r in rows:
+        if r.get("home_ht", "") == "" and r.get("home_score", "") != "" and r.get("status") in FINISHED:
+            hh = first_half(r.get("home_scorers"), int(r["home_score"]))
+            ha = first_half(r.get("away_scorers"), int(r["away_score"]))
+            if hh is not None and ha is not None:
+                r["home_ht"], r["away_ht"] = hh, ha
+    tmp = path.with_suffix(".csv.tmp")
+    with open(tmp, "w", newline="", encoding="utf-8-sig") as f:
+        w = csv.DictWriter(f, fieldnames=fb.FIELDS, restval="")
+        w.writeheader()
+        w.writerows(rows)
+    tmp.replace(path)
+    return True
 
 
 def league_aliases(rows):

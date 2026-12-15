@@ -12,6 +12,7 @@ from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
 import football as fb
+import football_data as fd
 import football_model as fm
 from help_window import TAB_TOPICS, topic
 
@@ -47,6 +48,9 @@ from a model fitted to your football results file, **data/footieform.csv**.
    - **O2.5 %**: chance of 3 or more goals. **BTTS %**: chance both teams score.
    - **HT/FT**: the likeliest half-time / full-time double result and its chance, e.g.
      D/H 18% = level at half-time, home win at full time.
+   - Rows in **bold** are the confident calls: the Call has a 60% or better chance. Most
+     calls are 40–55%, so bold picks out games with a clear favourite (still not a certainty:
+     a 60% call loses about 4 times in 10).
 3. Click a match for the full **correct score grid** (home goals down, away goals across;
    * marks the likeliest, [ ] the actual score once played) and, on the right, the expected goals,
    the top 10 scores with fair odds, all nine HT/FT double results with fair odds, over/under lines,
@@ -74,6 +78,16 @@ Either way games already there (same ESPN game id) aren't added twice; a fixture
 was played gets its score filled in. Games not yet finished or postponed aren't added.
 To start predicting a new league, tick it on the Football tab, fetch its past season or two and
 **Add to footieform.csv**.
+
+## Scottish League One and League Two
+ESPN stopped listing these two leagues in September 2025, so they come from
+**football-data.co.uk** instead: results (full-time and half-time scores, no scorers) and the
+fixtures for the next few days. **Update results file** adds this season's games for them too.
+football-data's short team names (e.g. "Queen of Sth") are changed to ESPN's ("Queen of the
+South"), so a team moving to or from the Championship stays one team. football-data usually adds
+results a day or two after the games, and its fixtures list only covers the coming few days.
+From a terminal: python football_data.py (add every season since 2023-24),
+python football_data.py --names (show how the names are matched).
 
 **Export picks…** saves the matches shown as a CSV (football_picks_<date>.csv).
 
@@ -107,6 +121,7 @@ class FootballPredictFrame(ttk.Frame):
         self.model = None
         self.model_key = None
         self.games = []          # finished games from the results file (for form)
+        self.rows = []           # the results file's rows (for football-data team names)
         self.matches = []        # [{fixture..., pred...}]
         self.by_iid = {}
 
@@ -308,6 +323,8 @@ class FootballPredictFrame(ttk.Frame):
             if not aliases:
                 raise ValueError("None of the leagues in the results file are ones ESPN is fetched for.")
             fixtures = self._fetch(aliases, start, end)
+            self.rows = rows
+            fixtures += self._fd_fixtures(rows, start, end, fixtures)
             self.q.put(("done", self._predict(model, fixtures)))
         except InterruptedError:
             self.q.put(("error", None))
@@ -364,12 +381,29 @@ class FootballPredictFrame(ttk.Frame):
         def work():
             try:
                 fresh = {f["id"]: f for f in self._fetch(aliases, days[0], days[-1])}
+                if any(m["fx"].get("source") == "football-data" for m in self.matches):
+                    fresh.update({f["id"]: f for f in self._fd_fixtures(self.rows, days[0], days[-1], [])})
                 self.q.put(("checked", fresh))
             except InterruptedError:
                 self.q.put(("error", None))
             except Exception as e:
                 self.q.put(("error", f"{type(e).__name__}: {e}"))
         threading.Thread(target=work, daemon=True).start()
+
+    def _fd_fixtures(self, rows, start, end, espn):
+        """Scottish League One / Two games from football-data.co.uk, for leagues in the results file
+        that ESPN gave nothing for."""
+        want = {r["league"] for r in rows} & fd.LEAGUES
+        want -= {f["league"] for f in espn}
+        if not want:
+            return []
+        try:
+            got = [f for f in fd.fixtures(start, end, rows) if f["league"] in want]
+        except Exception as e:  # a football-data problem shouldn't stop the ESPN predictions
+            self.q.put(("log", f"football-data.co.uk: {e}"))
+            return []
+        self.q.put(("log", f"{len(got)} {' / '.join(sorted(want))} game(s) from football-data.co.uk"))
+        return got
 
     def _stop(self):
         self.stop_flag = True
@@ -395,7 +429,9 @@ class FootballPredictFrame(ttk.Frame):
                 "Update results file",
                 f"Fetch {', '.join(fb.LEAGUES[a][1] for a in aliases)} from {start} to {end} "
                 f"and add the finished games to\n{path}?\n\n"
-                "Games already in it aren't added again; fixtures saved earlier get their scores.",
+                "Games already in it aren't added again; fixtures saved earlier get their scores."
+                + ("\n\nScottish League One and Two come from football-data.co.uk (this season)."
+                   if {r["league"] for r in rows} & fd.LEAGUES else ""),
                 parent=self):
             return
         self.stop_flag = False
@@ -405,7 +441,13 @@ class FootballPredictFrame(ttk.Frame):
         def work():
             try:
                 fetched = self._fetch(aliases, start, end)
-                self.q.put(("updated", (fm.add_games(fetched, path), path)))
+                added, updated, skipped = fm.add_games(fetched, path)
+                if {r["league"] for r in rows} & fd.LEAGUES:
+                    self.q.put(("progress", (0.95, "Fetching football-data.co.uk…")))
+                    season = fd.current_season(start)
+                    a, u, s = fd.add_to_file(path, season, log=lambda m: self.q.put(("log", m)))
+                    added, updated, skipped = added + a, updated + u, skipped + s
+                self.q.put(("updated", ((added, updated, skipped), path)))
             except InterruptedError:
                 self.q.put(("error", None))
             except Exception as e:
@@ -491,6 +533,8 @@ class FootballPredictFrame(ttk.Frame):
     @staticmethod
     def _half_time(fx):
         """(home, away) goals at half-time from the scorers' minutes, or None if they're incomplete."""
+        if fx.get("source") == "football-data":
+            return fx.get("ht")
         hs, as_ = int(fx["hs"]), int(fx["as"])
         sides = [[fm.minute(t) for t, red in fx[f"{side}_events"] if not red] for side in ("home", "away")]
         if len(sides[0]) != hs or len(sides[1]) != as_ or None in sides[0] + sides[1]:
@@ -593,6 +637,9 @@ class FootballPredictFrame(ttk.Frame):
                       + (f", {fx['venue']}" if fx["venue"] else "")
                       + (" (neutral ground: no home advantage)" if p["neutral"] else "") + "\n"),
                  ("", f"Expected goals {p['xg_home']:.2f} – {p['xg_away']:.2f}\n")]
+        if fx.get("source") == "football-data":
+            lines.append(("note", "Fixture and result from football-data.co.uk (ESPN doesn't list "
+                                  "this league): no scorers.\n"))
         if actual:
             lines.append(("up" if fm.result_code(*actual) == p["call"] else "down",
                           f"Result (90 min) {actual[0]}-{actual[1]}"

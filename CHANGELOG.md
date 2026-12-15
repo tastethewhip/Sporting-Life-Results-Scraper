@@ -1,5 +1,24 @@
 # Changelog
 
+## 3.3.0 – 2026-12-15
+
+Football predictions
+- **Scottish League One and League Two** are back. ESPN stopped listing them in September 2025,
+  so their results (full-time and half-time scores) and coming fixtures now come from
+  **football-data.co.uk** (`football_data.py`). Its short team names ("Queen of Sth") are matched
+  to ESPN's ("Queen of the South"), so a team moving to or from the Championship stays one team.
+  `python football_data.py` adds every season since 2023-24 to footieform.csv; after that the
+  tab's **Update results file** keeps them up to date, and their fixtures and results show on the
+  tab with the other leagues.
+- The help page now explains **bold rows**: confident calls, where the call has a 60% or better
+  chance.
+
+footieform.csv
+- Two new columns, **home_ht** and **away_ht** (the half-time score), so games without scorers
+  still give half-time / full-time results. A 3.2.0 file is converted by itself the first time
+  anything is added to it, with the half-time scores worked out from the scorers' minutes.
+  The Football tab's **Export CSV** has the two columns too.
+
 ## 3.2.0 – 2026-12-15
 
 New

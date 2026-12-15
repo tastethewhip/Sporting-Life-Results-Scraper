@@ -56,6 +56,7 @@ tab and the other tools also let you browse to a file somewhere else.
     python raceform_tk.py [file.csv | file.db]                         # CSV/SQLite viewer on its own
     python football.py -w                                              # live football scores (--help for more)
     python football_model.py --day 2026-12-20                          # football predictions for a day
+    python football_data.py                                            # add Scottish League One / Two (football-data.co.uk)
 
 ## The tabs
 
@@ -69,7 +70,7 @@ tab and the other tools also let you browse to a file somewhere else.
   **Add to footieform.csv** keeps your football results file up to date.
 - **Football predictions**: home / draw / away, correct score and half-time / full-time chances
   for coming matches, from a model fitted to `data/footieform.csv`, checked against the results
-  afterwards.
+  afterwards. Scottish League One and Two, which ESPN no longer lists, come from football-data.co.uk.
 - **Join CSV files**: stack CSV files into one, or append them to an existing file.
 - **CSV to table**: turn a CSV into a searchable, sortable web page (csvtotable).
 - **Convert data**: convert between CSV, SQLite and Parquet, and preview files.
@@ -96,6 +97,7 @@ page for every tab plus a suggested **Daily routine**.
 | `live_winners.py` | small stand-alone window of today's winners |
 | `football.py`, `football_gui.py` | football scores from ESPN: the command line and the Football tab |
 | `football_model.py`, `football_predict_gui.py` | the football predictions model (also command line) and its tab |
+| `football_data.py` | Scottish League One and Two results and fixtures from football-data.co.uk |
 | `.schema` | raceform's SQLite table definition (a hidden file) |
 | `data/` | scrapes, racecards, picks and the download caches go here (`data/raw/`, `data/football_cache/`) |
 

@@ -64,7 +64,7 @@ DEFAULT = ['epl', 'champ', 'l1', 'l2', 'fac', 'efl', 'spl', 'sch', 'scup', 'slc'
 # CSV / GUI row fields, in order
 FIELDS = ['date', 'time', 'league', 'status', 'home', 'home_score', 'away_score', 'away',
           'home_pens', 'away_pens', 'home_scorers', 'away_scorers', 'red_cards', 'venue',
-          'attendance', 'espn_id', 'url']
+          'attendance', 'espn_id', 'url', 'home_ht', 'away_ht']
 
 
 # ---- fetching -------------------------------------------------------------
@@ -251,9 +251,23 @@ def score_text(g):
     return t
 
 
+def half_time(g):
+    """(home, away) goals at half-time from the scorers' minutes, or ('', '') if they're incomplete."""
+    if g['state'] != 'post' or g['hs'] == '' or g['as'] == '':
+        return '', ''
+    out = []
+    for side, total in (('home', g['hs']), ('away', g['as'])):
+        mins = [re.search(r"(\d+)'", t) for t, red in g[f'{side}_events'] if not red]
+        if len(mins) != int(total) or not all(mins):
+            return '', ''
+        out.append(sum(int(m.group(1)) <= 45 for m in mins))
+    return tuple(out)
+
+
 def to_row(g):
     """A flat dict with FIELDS, for CSV and the GUI."""
     goals = lambda evs: ', '.join(t for t, red in evs if not red)
+    ht = half_time(g)
     reds = [f"{t} ({g[side]})" for side in ('home', 'away') for t, red in g[f'{side}_events'] if red]
     return {
         'date': g['day'].isoformat(), 'time': g['kickoff'].strftime('%H:%M'), 'league': g['league'],
@@ -264,7 +278,7 @@ def to_row(g):
         'away_pens': g['apen'] if g['apen'] is not None else '',
         'home_scorers': goals(g['home_events']), 'away_scorers': goals(g['away_events']),
         'red_cards': ', '.join(reds), 'venue': g['venue'], 'attendance': g['attendance'],
-        'espn_id': g['id'], 'url': g['url'],
+        'espn_id': g['id'], 'url': g['url'], 'home_ht': ht[0], 'away_ht': ht[1],
     }
 
 
