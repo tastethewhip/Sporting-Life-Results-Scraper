@@ -59,7 +59,7 @@ LEAGUES = {
     'wc':     ('fifa.world', 'World Cup'),
     'euro':   ('uefa.euro', 'European Championship'),
 }
-DEFAULT = ['epl', 'champ', 'l1', 'l2', 'fac', 'efl', 'spl', 'sch', 'scup', 'slc', 'ucl', 'uel', 'uecl']
+DEFAULT = ['epl', 'champ', 'l1', 'l2', 'fac', 'efl', 'spl', 'sch', 'sl1', 'sl2', 'scup', 'slc', 'ucl', 'uel', 'uecl']
 
 # CSV / GUI row fields, in order
 FIELDS = ['date', 'time', 'league', 'status', 'home', 'home_score', 'away_score', 'away',
@@ -253,6 +253,8 @@ def score_text(g):
 
 def half_time(g):
     """(home, away) goals at half-time from the scorers' minutes, or ('', '') if they're incomplete."""
+    if g.get('source') == 'football-data':  # no scorers: the half-time score comes with the game
+        return g['ht'] if g.get('ht') else ('', '')
     if g['state'] != 'post' or g['hs'] == '' or g['as'] == '':
         return '', ''
     out = []
@@ -278,7 +280,7 @@ def to_row(g):
         'away_pens': g['apen'] if g['apen'] is not None else '',
         'home_scorers': goals(g['home_events']), 'away_scorers': goals(g['away_events']),
         'red_cards': ', '.join(reds), 'venue': g['venue'], 'attendance': g['attendance'],
-        'espn_id': g['id'], 'url': g['url'], 'home_ht': ht[0], 'away_ht': ht[1],
+        'espn_id': '' if g.get('source') else g['id'], 'url': g['url'], 'home_ht': ht[0], 'away_ht': ht[1],
     }
 
 

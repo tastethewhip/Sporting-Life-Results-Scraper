@@ -67,7 +67,8 @@ tab and the other tools also let you browse to a file somewhere else.
   the picks against the results afterwards.
 - **Football**: live football scores, fixtures, league tables and historical results (back to
   about 2001) from ESPN, with auto-refresh and CSV export. No account or key needed.
-  **Add to footieform.csv** keeps your football results file up to date.
+  **Add to footieform.csv** keeps your football results file up to date. Scottish League One and
+  Two come from football-data.co.uk (fixtures and results, no live scores).
 - **Football predictions**: home / draw / away, correct score and half-time / full-time chances
   for coming matches, from a model fitted to `data/footieform.csv`, checked against the results
   afterwards. Scottish League One and Two, which ESPN no longer lists, come from football-data.co.uk.

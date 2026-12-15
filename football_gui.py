@@ -9,6 +9,7 @@ from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
 import football as fb
+import football_data as fdata
 import football_model as fmodel
 from help_window import TAB_TOPICS, topic
 
@@ -42,6 +43,13 @@ Tick **Auto-refresh** to fetch again every so many seconds. A score that changes
 a yellow background for 5 minutes and the computer beeps. **Live only** hides every game that
 isn't being played right now; **Team** shows only games with a team whose name contains
 what you type (e.g. celtic, man u).
+
+## Scottish League One and League Two
+ESPN stopped listing these two leagues in September 2025, so when they are ticked and ESPN has
+nothing for them, their games come from **football-data.co.uk** instead: fixtures for the next
+few days and results (with the half-time score) a day or two after the games. There are no live
+scores, scorers, red cards or match pages for them; double-click opens football-data's Scotland
+page. **Add to footieform.csv** adds them too (the whole season, matched by date and teams).
 
 ## Historical results
 ESPN has results back to about 2001 for the English and Scottish leagues. Pick a long range
@@ -292,6 +300,14 @@ class FootballFrame(ttk.Frame):
             games, errors = fb.fetch(leagues, start, end,
                                      progress=lambda d, n: self.q.put(("progress", (d, n))),
                                      stop=lambda: self.stop_flag, use_cache=use_cache)
+            if not self.stop_flag:
+                try:  # Scottish League One / Two: ESPN stopped listing them, so football-data.co.uk
+                    extra = fdata.for_leagues(leagues, start, end, games)
+                except Exception as e:
+                    extra = []
+                    errors.append((next(a for a in leagues if a in ("sl1", "sl2")), start, e))
+                if extra:
+                    games = sorted(games + extra, key=lambda g: (g["kickoff"], g["league"], g["home"]))
             self.q.put(("done", (games, errors, auto)))
         except Exception as e:  # shouldn't happen: fetch collects per-request errors
             self.q.put(("error", e))
@@ -477,6 +493,7 @@ class FootballFrame(ttk.Frame):
     def _add_to_form(self):
         path = fmodel.RESULTS_CSV
         done = [g for g in self.games if g["state"] == "post" and fb.to_row(g)["status"] in fmodel.FINISHED]
+        fd_days = sorted(g["day"] for g in done if g.get("source") == "football-data")
         if not done:
             messagebox.showinfo("Add to footieform.csv", "None of the games fetched have finished.", parent=self)
             return
@@ -490,7 +507,12 @@ class FootballFrame(ttk.Frame):
 
         def work():
             try:
-                self.q.put(("added", (fmodel.add_games(done, path), None)))
+                added = fmodel.add_games([g for g in done if not g.get("source")], path)
+                if fd_days:  # football-data games go in the football-data way (matched by date and teams)
+                    more = fdata.add_to_file(path, fdata.current_season(fd_days[0]),
+                                             fdata.current_season(fd_days[-1]), log=lambda m: None)
+                    added = tuple(a + b for a, b in zip(added, more))
+                self.q.put(("added", (added, None)))
             except Exception as e:  # file problems etc.: say why
                 self.q.put(("added", (None, e)))
         threading.Thread(target=work, daemon=True).start()

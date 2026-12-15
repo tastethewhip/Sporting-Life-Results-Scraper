@@ -1,5 +1,18 @@
 # Changelog
 
+## 3.3.1 – 2026-12-15
+
+Football tab
+- **Scottish League One and League Two** show again. ESPN stopped listing them in September
+  2025, so when they're ticked and ESPN has nothing, their fixtures (the next few days) and
+  results (a day or two after the games, with the half-time score) come from football-data.co.uk,
+  as on the Football predictions tab. There are no live scores, scorers or red cards for them;
+  double-click opens football-data's Scotland page.
+- Both leagues are now ticked by default.
+- **Add to footieform.csv** adds them too, matched by date and teams, so nothing is added twice.
+- **Export CSV** keeps their half-time score and leaves the ESPN id blank.
+- football-data's files are kept for 10 minutes, so auto-refresh doesn't download them every minute.
+
 ## 3.3.0 – 2026-12-15
 
 Football predictions

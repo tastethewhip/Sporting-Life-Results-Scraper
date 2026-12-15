@@ -19,6 +19,7 @@ import datetime as dt
 import difflib
 import io
 import re
+import time
 import urllib.request
 
 import football as fb
@@ -39,12 +40,20 @@ KNOWN = {"Airdrie Utd": "Airdrieonians", "Queen of Sth": "Queen of the South",
          "Dumbarton": "Dumbarton", "Bonnyrigg Rose": "Bonnyrigg Rose Athletic"}
 
 
+KEEP_SECS = 600   # a downloaded file is reused for this long (the Football tab can refresh every minute)
+_kept = {}
+
+
 def get(path):
     """A football-data.co.uk CSV as a list of row dicts (blank lines dropped)."""
+    if path in _kept and time.time() - _kept[path][0] < KEEP_SECS:
+        return _kept[path][1]
     req = urllib.request.Request(BASE + path, headers={"User-Agent": "football-results/1.0"})
     with urllib.request.urlopen(req, timeout=30) as r:
         text = r.read().decode("utf-8-sig", errors="replace")
-    return [row for row in csv.DictReader(io.StringIO(text)) if row.get("HomeTeam")]
+    rows = [row for row in csv.DictReader(io.StringIO(text)) if row.get("HomeTeam")]
+    _kept[path] = (time.time(), rows)
+    return rows
 
 
 def season_code(start_year):
@@ -152,11 +161,12 @@ def fixtures(start, end, rows):
     """Games from start to end (dates) in both divisions, shaped like football.parse() output so the
     predictions tab can show them: played ones (from this season's results) and coming ones."""
     played = []
-    for div in DIVS:
-        try:
-            played += season_games(div, current_season(start))
-        except OSError:
-            pass
+    for year in range(current_season(start), current_season(end) + 1):
+        for div in DIVS:
+            try:
+                played += season_games(div, year)
+            except OSError:
+                pass
     coming = []
     try:
         coming = upcoming()
@@ -178,6 +188,20 @@ def fixtures(start, end, rows):
                            (g["home_score"], g["away_score"]) if done else None,
                            (int(g["home_ht"]), int(g["away_ht"])) if done and g["home_ht"] != "" else None))
     return out
+
+
+def for_leagues(aliases, start, end, espn_games, path=fm.RESULTS_CSV):
+    """football-data games for the League One / Two aliases among `aliases` that ESPN gave nothing
+    for (team names matched to ESPN's using the results file, if there is one)."""
+    want = {fb.LEAGUES[a][1] for a in aliases if a in fb.LEAGUES} & LEAGUES
+    want -= {g["league"] for g in espn_games}
+    if not want:
+        return []
+    try:
+        rows = fm.read_results(path)
+    except (OSError, ValueError):
+        rows = []
+    return [g for g in fixtures(start, end, rows) if g["league"] in want]
 
 
 def fixture(league, day, hh, mm, home, away, score=None, ht=None):
