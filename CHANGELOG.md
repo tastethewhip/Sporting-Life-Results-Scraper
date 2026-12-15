@@ -1,5 +1,13 @@
 # Changelog
 
+## 3.3.2 – 2026-12-15
+
+Football predictions
+- The **HT/FT** column shows a ✓ when the half-time / full-time double result was right, so
+  you can see it in the table without opening each match. The row colour is still for the
+  home / draw / away call only, and the ✓ after the result still means the likely score was exact.
+  The help page explains all three.
+
 ## 3.3.1 – 2026-12-15
 
 Football tab

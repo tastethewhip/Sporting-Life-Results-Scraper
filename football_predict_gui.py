@@ -62,8 +62,9 @@ Nothing from the days being predicted is used: the model is fitted only to games
 ## Checking how it did
 Games already finished when you press **Predict** show their **Result** straight away; press
 **Check results** later to fetch the scores again. Green rows got the call right, red wrong;
-a ✓ after the result means the likely score was spot on. The half-time score is shown too
-(worked out from the scorers' minutes). The line above the table adds up the
+a ✓ after the result means the likely score was spot on, and a ✓ in the **HT/FT** column means
+the double result was right (the row's colour is for the home / draw / away call only). The
+half-time score is shown too (from the scorers' minutes, or football-data's half-time score). The line above the table adds up the
 calls, likely scores, and (for comparison) how often simply backing the home team would have won.
 
 The grey line shows a **back-test**: the model rebuilt every week over the last 120 days of
@@ -557,7 +558,7 @@ class FootballPredictFrame(ttk.Frame):
         shown = self._shown()
         for m in shown:
             fx, p = m["fx"], m["p"]
-            tags, result = (), ""
+            tags, result, htft_hit = (), "", ""
             if self._played(fx):
                 hs, as_ = self._score90(fx)
                 hit = f"{hs}-{as_}" == p["scores"][0][0]
@@ -565,6 +566,8 @@ class FootballPredictFrame(ttk.Frame):
                 ht = self._half_time(fx)
                 if ht:
                     result += f" (HT {ht[0]}-{ht[1]})"
+                    if p["htft_call"] == f"{fm.result_code(*ht)}/{fm.result_code(hs, as_)}":
+                        htft_hit = " ✓"
                 tags += ("won",) if fm.result_code(hs, as_) == p["call"] else ("lost",)
             elif fx["state"] == "in":
                 result = f"{fx['hs']}-{fx['as']} {fb.status_text(fx)}"
@@ -576,7 +579,7 @@ class FootballPredictFrame(ttk.Frame):
                 fx["home_full"], fx["away_full"], pct(p["home"]), pct(p["draw"]), pct(p["away"]),
                 self._call_text(m), fm.fair_odds(p["call_p"]), p["scores"][0][0],
                 f"{100 * p['scores'][0][1]:.1f}%", pct(p["over2.5"]), pct(p["btts"]),
-                f"{p['htft_call']} {pct(p['htft'][p['htft_call']])}", result))
+                f"{p['htft_call']} {pct(p['htft'][p['htft_call']])}{htft_hit}", result))
             self.by_iid[iid] = m
         self._show_results(shown)
 
