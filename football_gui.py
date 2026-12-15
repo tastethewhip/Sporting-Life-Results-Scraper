@@ -65,7 +65,8 @@ otherwise every 10 minutes, so a red card can take that long to show. If the day
 low, scores carry on without scorers; if they run out, football-data is used until
 midnight (UTC).
 
-> Everyone needs their own key: none comes with the program. SportAPI doesn't allow keys to be
+> The key is only needed for live scores in these two leagues. Every other league, and everything
+> else in the program, works without one. None comes with the program, so you need your own. SportAPI doesn't allow keys to be
 > shared, and allows one free account per person.
 
 Keep your key to yourself. It is saved in your home folder, not the program folder. To remove it,
@@ -250,7 +251,7 @@ class FootballFrame(ttk.Frame):
         have = sportapi.key()
         text = simpledialog.askstring(
             "SportAPI key", "Live scores for Scottish League One and League Two come from sportapi.ai,\n"
-            "which needs your own key (free). Sign up there, then paste the key here.\n\n"
+            "which needs your own key (free). It is only needed for these two leagues.\nSign up there, then paste the key here.\n\n"
             + (f"A key ending …{have[-4:]} is saved. OK with the box empty removes it." if have
                else "No key is saved, so these leagues come from football-data.co.uk."), parent=self)
         if text is None:

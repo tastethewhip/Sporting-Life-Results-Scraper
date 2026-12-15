@@ -2,10 +2,12 @@
 
 ## 3.4.0 – 2026-12-15
 
-**You need your own API key for the new live scores.** None is included. Make a free account at
-[sportapi.ai](https://sportapi.ai), create a key (no card needed), then press **SportAPI key…** on the
-Football tab and paste it. Don't share your key: SportAPI's terms don't allow it. Everything
-else works without one, and without a key these two leagues still come from football-data.co.uk.
+**The API key is only needed for live scores in two leagues: Scottish League One and Scottish
+League Two.** Every other league, and everything else in the program, works without one. None is
+included: make a free account at [sportapi.ai](https://sportapi.ai), create a key (no card needed),
+then press **SportAPI key…** on the Football tab and paste it. Don't share your key: SportAPI's
+terms don't allow it. Without a key these two leagues still come from football-data.co.uk, with
+results a day or two after the games.
 
 New
 - **Live scores for Scottish League One and League Two** from SportAPI (`sportapi.py`), with the

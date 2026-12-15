@@ -48,8 +48,11 @@ tab and the other tools also let you browse to a file somewhere else.
 
 ## Live Scottish League One and Two scores (your own API key)
 
-Everything else works without a key. ESPN no longer lists these two leagues, so live scores for
-them come from [SportAPI](https://sportapi.ai), and **you need your own API key. None is included.**
+**The API key is only needed for live scores in two leagues: Scottish League One and Scottish
+League Two.** Every other league, and everything else in the program, works without one.
+
+ESPN no longer lists these two, so their live scores come from [SportAPI](https://sportapi.ai),
+which needs your own key. None is included.
 
 1. Make a free account at sportapi.ai and create a key (no card needed; 1,000 requests a day and
    7,000 a month when this was written).
