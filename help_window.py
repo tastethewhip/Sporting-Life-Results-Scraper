@@ -13,21 +13,27 @@ from tkinter import ttk
 
 from version import __version__
 
-TOPICS = []  # (title, body), in contents order
+TITLES = []  # in contents order
+BODIES = {}  # title -> text
 
 
-def topic(text):
+def topic(text, after=None):
+    """Add a help topic, at the end of the contents or just after the topic titled `after`.
+
+    Tabs in other files add theirs when they are imported, after this file has loaded."""
     text = text.strip("\n").replace("{VERSION}", __version__)
     title = text.split("\n", 1)[0].lstrip("# ").strip()
-    TOPICS.append((title, text))
+    if title not in BODIES:
+        TITLES.insert(TITLES.index(after) + 1 if after in TITLES else len(TITLES), title)
+    BODIES[title] = text
 
 
 # =============================================================================================
 topic("""
 # Getting started
 This program collects horse racing results and racecards from Sporting Life, keeps your big
-results file (**raceform.csv**) up to date, predicts probable winners, and has tools for
-joining, converting and viewing CSV, SQLite and Parquet files.
+results file (**raceform.csv**) up to date and predicts probable winners. It does the same for
+football (**footieform.csv**), and has tools for joining, converting and viewing CSV, SQLite and Parquet files.
 
 ## The tabs
 - **Scrape results**: download results for a date range, watch replays, add them to raceform.csv
@@ -92,6 +98,20 @@ A typical day, from racecards to an up-to-date raceform.csv.
 
 > Nothing writes to raceform.csv automatically. It only changes when you press
 > **Add to raceform.csv** or **Fill times & comments**, or append to it in [[Join CSV files]].
+
+## Football
+1. **Football predictions** tab: press **Update results file** to add the games played since
+   last time, so the model knows the latest results.
+2. Press **Today** (or **Tomorrow** / **Next 7 days**), then **Predict**. Click a match for its
+   correct scores and the rest of the detail.
+3. While games are on, use the **Football** tab: **Today**, **Fetch**, then tick **Auto-refresh**.
+4. Afterwards, go back to **Football predictions** and press **Check results** to see how the
+   calls did. If you have closed the program since, choose the day again and press **Predict**:
+   finished games show their results.
+
+> footieform.csv only changes when you press **Update results file** or
+> **Add to footieform.csv**, or append to it in [[Join CSV files]].
+See [[Football]], [[Football predictions]] and [[footieform.csv explained]].
 """)
 
 # =============================================================================================
@@ -578,6 +598,54 @@ The last two are what [[Filling in blanks]] fixes.
 
 # =============================================================================================
 topic("""
+# footieform.csv explained
+Your football results file: **data/footieform.csv** in the program folder, one row per game.
+[[Football predictions]] is built from it. It isn't in the download: you make your own.
+
+## Making one
+1. On the [[Football]] tab tick the leagues you want under **Leagues**.
+2. Press **This season**, or set **From** / **To** to go back further. A season or two is
+   plenty, because older games count for less and less.
+3. Press **Fetch**, then **Add to footieform.csv**. The file is created if it isn't there.
+
+After that, **Update results file** on the Football predictions tab keeps it up to date.
+
+## Columns
+- **date**, **time**: the day and kick-off, in your computer's time zone.
+- **league**: the competition, e.g. Premier League, Scottish Cup.
+- **status**: FT (full time), AET (after extra time) or FT-Pens (decided on penalties).
+- **home**, **home_score**, **away_score**, **away**: the teams and the final score. This
+  includes extra time, but not penalty shoot-outs.
+- **home_pens**, **away_pens**: the penalty shoot-out score.
+- **home_scorers**, **away_scorers**: scorers with the minute (pen = penalty, og = own goal).
+- **red_cards**: players sent off, with the minute and team.
+- **venue**, **attendance**: the ground and the crowd.
+- **espn_id**, **url**: ESPN's number for the game and its match page.
+- **home_ht**, **away_ht**: the half-time score.
+
+## Blanks that are normal
+- **home_pens**, **away_pens**: the game didn't go to penalties.
+- **home_scorers**, **away_scorers**: that side didn't score, or ESPN didn't list the scorers.
+- **red_cards**: nobody was sent off.
+- **home_ht**, **away_ht**: worked out from the scorers' minutes, so blank if any are missing.
+- **scorers**, **venue**, **attendance**, **espn_id**: Scottish League One and Two games from
+  football-data.co.uk have none of these.
+
+## How games are matched
+A game is already there if its **espn_id** matches. Games from football-data.co.uk are matched
+by date, league and teams instead. Games already there aren't added again, but their
+blank cells are filled in. Values already in the file are never changed.
+
+## Order
+New games go on the end, so the file isn't always in date order. That doesn't matter: the
+model sorts the games itself.
+
+> Games that went to extra time are predicted and checked on their 90-minute score, which is
+> worked out from the scorers' minutes.
+""")
+
+# =============================================================================================
+topic("""
 # Files and folders
 Everything lives in the program folder (atrs).
 
@@ -586,7 +654,8 @@ Everything lives in the program folder (atrs).
   - races_<dates>.csv and runners_<dates>.csv: results from [[Scrape results]].
   - cards_races_<date>.csv and cards_runners_<date>.csv: cards from [[Racecards]].
   - picks_<date>.csv: from [[Probable winners]].
-  - footieform.csv: your football results, used by [[Football predictions]].
+  - footieform.csv: your football results, used by [[Football predictions]]. See
+    [[footieform.csv explained]].
   - football_picks_<date>.csv: from [[Football predictions]].
   - football_cache/: saved ESPN days, so fetching them again is instant.
   - winners_model_<name>.pkl: the saved winners model.
@@ -626,8 +695,8 @@ topic("""
 ## Lists and tables
 - Click a column heading to sort; click again to reverse.
 - **Ctrl-click / Shift-click**: select several races (Racecards).
-- **Double-click** a race (Scrape results) to watch its replay, or a row (viewers) to see the
-  whole record.
+- **Double-click** a race (Scrape results) to watch its replay, a game (Football) to open its
+  match page, or a row (viewers) to see the whole record.
 """)
 
 # =============================================================================================
@@ -670,6 +739,33 @@ CSV files append to raceform.csv).
 ## The window is slow while something runs
 Big jobs (scraping, filling, joining) run in the background; the progress bar and status line
 show what's happening. Reading raceform.csv alone takes the best part of a minute.
+
+## Football: no games are shown
+Check that **Live only** is off and the **Team** box is empty, as both hide games. Then check
+the dates and that the right competitions are ticked under **Leagues**. If requests failed,
+the reason is in the box at the bottom of the tab.
+
+## Football: a score or scorer is missing or wrong
+Days more than a day old are saved and not fetched again. If ESPN corrected a game later, tick
+**Ignore cache** and **Fetch** again. Adding it to footieform.csv again fills in blanks, but
+doesn't change a score already there.
+
+## Football predictions: "Can't find footieform.csv"
+You need to make the results file first. See [[footieform.csv explained]].
+
+## Football predictions: a league or match is missing
+Only leagues already in footieform.csv are predicted. To start a new one, fetch its past season
+on the [[Football]] tab and press **Add to footieform.csv**. Postponed games are left out.
+Scottish League One and Two fixtures only appear a few days ahead.
+
+## Football predictions: the first Predict is slow
+The back-test is run again whenever footieform.csv has changed. After that it is saved, so the
+next **Predict** is quicker.
+
+## Football predictions: a team's chances look odd
+Look at the number of games under **Ratings** when you click the match. A team with few games
+is treated as close to average for its league. The model only knows results: it doesn't know
+about injuries, suspensions, transfers or a new manager.
 """)
 
 # =============================================================================================
@@ -693,8 +789,6 @@ TAB_TOPICS = {
     "Parquet viewer": "Parquet viewer", "CSV Viewer": "CSV Viewer",
     "SQLite Viewer": "SQLite Viewer", "CSV → SQLite": "CSV → SQLite",
 }
-TITLES = [t for t, _ in TOPICS]
-BODIES = dict(TOPICS)
 
 INLINE = re.compile(r"\*\*(.+?)\*\*|\[\[(.+?)\]\]")
 

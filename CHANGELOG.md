@@ -1,5 +1,19 @@
 # Changelog
 
+## 3.3.3 – 2026-12-15
+
+Fixes
+- **The football help pages now show.** Since 3.1.0 the Football and Football predictions help
+  was written but never reached the help window, so **F1** on those tabs opened Getting started
+  and searching didn't find them. Both are now in the contents, after Probable winners.
+
+Help
+- New page **footieform.csv explained**: how to make the file, its columns, which blanks are
+  normal and how games are matched. It's in the Help menu too.
+- **Daily routine** has a football part.
+- **Troubleshooting** covers missing games, wrong scores, missing leagues, a slow first Predict
+  and odd-looking chances.
+
 ## 3.3.2 – 2026-12-15
 
 Football predictions

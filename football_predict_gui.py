@@ -105,7 +105,7 @@ python football_model.py --day 2026-12-20.
 
 > Football is low-scoring and close: a good model calls about half of all results right and the
 > exact score roughly one game in nine. Treat the percentages as chances, not certainties.
-""")
+""", after="Football")
 TAB_TOPICS["Football predictions"] = "Football predictions"
 
 

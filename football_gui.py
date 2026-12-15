@@ -78,7 +78,7 @@ The same is available as a command, **scores** (football.py):
 - scores (today), scores -w (watch, refreshing every minute), scores --live, scores -T rangers
 - scores -d yesterday, scores -t spl (table), scores --leagues (the league names)
 - scores --from 2025-08-01 --to 2026-05-31 -l epl --csv epl.csv (a season to CSV)
-""")
+""", after="Probable winners")
 TAB_TOPICS["Football"] = "Football"
 
 

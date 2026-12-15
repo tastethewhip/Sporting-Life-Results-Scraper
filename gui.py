@@ -730,8 +730,8 @@ class App(tk.Tk):
         help_menu.add_command(label="Help contents", command=lambda: HelpWindow.show(self, "Getting started"))
         help_menu.add_separator()
         for title in ("Daily routine", "Filling in blanks", "Add to raceform.csv",
-                      "raceform.csv explained", "Files and folders", "Keyboard shortcuts",
-                      "Troubleshooting"):
+                      "raceform.csv explained", "footieform.csv explained", "Files and folders",
+                      "Keyboard shortcuts", "Troubleshooting"):
             help_menu.add_command(label=title, command=lambda t=title: HelpWindow.show(self, t))
         help_menu.add_separator()
         help_menu.add_command(label="About", command=lambda: HelpWindow.show(self, "About"))
