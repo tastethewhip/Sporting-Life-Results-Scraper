@@ -20,6 +20,7 @@ from convert_gui import ConvertFrame
 from csvtotable_gui import CsvToTableFrame
 from export_dialog import RP_LAYOUT, ExportDialog
 from football_gui import FootballFrame
+from football_predict_gui import FootballPredictFrame
 from help_window import TAB_TOPICS, HelpWindow
 from join_csv_files import append_rows
 from raceform_fill import fill_from_scrape, fill_times, scan_days
@@ -566,6 +567,7 @@ class App(tk.Tk):
         tabs.add(RacecardsFrame(tabs), text="Racecards")
         tabs.add(WinnersFrame(tabs), text="Probable winners")
         tabs.add(FootballFrame(tabs), text="Football")
+        tabs.add(FootballPredictFrame(tabs), text="Football predictions")
         tabs.add(JoinCsvApp(tabs), text="Join CSV files")
         tabs.add(CsvToTableFrame(tabs), text="CSV to table")
         tabs.add(ConvertFrame(tabs), text="Convert data")

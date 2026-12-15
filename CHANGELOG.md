@@ -1,5 +1,32 @@
 # Changelog
 
+## 3.2.0 – 2026-12-15
+
+New
+- **Football predictions** tab (`football_predict_gui.py`, `football_model.py`), in the style of
+  Probable winners. For the fixtures on the days you choose (fetched from ESPN for every league in
+  your results file) it gives:
+  - home / draw / away chances, the call and its fair odds;
+  - the most likely **correct score** and a full correct-score grid with percentages;
+  - **half-time / full-time** double results (all nine, with fair odds);
+  - over/under 0.5–4.5 goals and both teams to score;
+  - each team's rating against its league and its last six results.
+  Finished games show their result (and half-time score); green / red rows and a summary line show
+  how the calls did, and **Check results** fetches the scores again. **Export picks…** saves them.
+- The model is a Dixon-Coles model fitted to **data/footieform.csv** (a game 6 months old counts
+  half as much; teams are rated within their league; no home advantage on neutral grounds).
+  Predictions are for 90 minutes; the half-time score and the 90-minute score of extra-time games
+  are worked out from the scorers' minutes. Only games before the first day predicted are used.
+  A weekly-refit back-test over the last 120 days is shown on the tab (about 50% of results called
+  right against 45% for always backing the home team; exact score about 12%; HT/FT about 30%).
+- `python football_model.py` runs the back-test in a terminal; `--day YYYY-MM-DD` predicts a day.
+
+Football tab
+- **Add to footieform.csv** adds the finished games fetched to `data/footieform.csv`, like Add to
+  raceform.csv: no duplicates (matched on ESPN's game id), and fixtures saved before they were
+  played get their scores. The predictions tab also has **Update results file**, which fetches
+  everything since the last game in the file.
+
 ## 3.1.2 – 2026-12-13
 
 Fixes

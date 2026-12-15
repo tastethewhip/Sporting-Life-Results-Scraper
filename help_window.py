@@ -36,7 +36,9 @@ joining, converting and viewing CSV, SQLite and Parquet files.
 - **Probable winners**: rank each race's runners using a model built from raceform.csv.
   See [[Probable winners]].
 - **Football**: live football scores, fixtures, league tables and historical results
-  (from ESPN). See [[Football]].
+  (from ESPN), and adding results to footieform.csv. See [[Football]].
+- **Football predictions**: home / draw / away and correct-score percentages for coming
+  matches, from a model built from footieform.csv. See [[Football predictions]].
 - **Join CSV files**: stack CSV files into one, or append them to an existing file.
   See [[Join CSV files]].
 - **CSV to table**: turn a CSV into a searchable, sortable web page. See [[CSV to table]].
@@ -584,6 +586,9 @@ Everything lives in the program folder (atrs).
   - races_<dates>.csv and runners_<dates>.csv: results from [[Scrape results]].
   - cards_races_<date>.csv and cards_runners_<date>.csv: cards from [[Racecards]].
   - picks_<date>.csv: from [[Probable winners]].
+  - footieform.csv: your football results, used by [[Football predictions]].
+  - football_picks_<date>.csv: from [[Football predictions]].
+  - football_cache/: saved ESPN days, so fetching them again is instant.
   - winners_model_<name>.pkl: the saved winners model.
   - raw/: the saved copies (cache) of each race page and horse.
 - **raceform/form_2015-present/form_2015-present/raceform.csv**: your main results file. See [[raceform.csv explained]].

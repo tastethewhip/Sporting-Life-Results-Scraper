@@ -9,6 +9,7 @@ from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
 import football as fb
+import football_model as fmodel
 from help_window import TAB_TOPICS, topic
 
 HERE = Path(__file__).resolve().parent
@@ -51,6 +52,12 @@ Finished days are kept in **data/football_cache**, so fetching them again is ins
 
 > More than about 1,000 requests not already in the cache (e.g. every default league for a
 > whole season) asks first and says roughly how long it will take.
+
+**Add to footieform.csv** adds the finished games fetched (all of them, whatever the Team /
+Live only filters show) to **data/footieform.csv**, the results file [[Football predictions]] is
+built from. Games already in it (same ESPN game id) aren't added again, a fixture saved before
+it was played gets its score filled in, and games not yet finished or postponed are left out.
+To keep it up to date, fetch the days since you last added (or **Last 7 days**) and add them.
 
 **Export CSV…** saves the games shown (after the Team / Live only filters) with date, kick-off,
 league, status, teams, score, penalties, scorers, red cards, venue, attendance and the ESPN link.
@@ -152,6 +159,9 @@ class FootballFrame(ttk.Frame):
         self.stop_btn.pack(side="left", padx=4)
         self.export_btn = ttk.Button(bar, text="Export CSV…", command=self._export, state="disabled")
         self.export_btn.pack(side="left")
+        self.add_btn = ttk.Button(bar, text="Add to footieform.csv", command=self._add_to_form,
+                                  state="disabled")
+        self.add_btn.pack(side="left", padx=4)
         ttk.Button(bar, text="League table", command=self._table).pack(side="left", padx=(12, 4))
         self.table_var = tk.StringVar(value=fb.LEAGUES["epl"][1])
         ttk.Combobox(bar, textvariable=self.table_var, state="readonly", width=22,
@@ -306,6 +316,8 @@ class FootballFrame(ttk.Frame):
                     self._finish()
                     self._log(f"Failed: {data}")
                     self.status_var.set("Failed")
+                elif kind == "added":
+                    self._on_added(*data)
                 elif kind == "table":
                     self._show_table(*data)
         except queue.Empty:
@@ -344,6 +356,7 @@ class FootballFrame(ttk.Frame):
             self._log(f"Fetched {len(games):,} games{stopped}"
                       + (f", {len(errors)} requests failed" if errors else ""))
         self.export_btn.configure(state="normal" if games else "disabled")
+        self.add_btn.configure(state="normal" if games else "disabled")
         self._schedule_refresh()
 
     # --- auto-refresh -----------------------------------------------------
@@ -458,6 +471,41 @@ class FootballFrame(ttk.Frame):
             messagebox.showerror("Export CSV", str(e), parent=self)
             return
         self._log(f"Saved {len(games):,} games to {path}")
+
+    # --- adding to footieform.csv -----------------------------------------
+
+    def _add_to_form(self):
+        path = fmodel.RESULTS_CSV
+        done = [g for g in self.games if g["state"] == "post" and fb.to_row(g)["status"] in fmodel.FINISHED]
+        if not done:
+            messagebox.showinfo("Add to footieform.csv", "None of the games fetched have finished.", parent=self)
+            return
+        if not messagebox.askyesno("Add to footieform.csv",
+                                   f"Add {len(done):,} finished game(s) to\n{path}?\n\n"
+                                   "Games already in it (same ESPN game id) aren't added again,\n"
+                                   "but a fixture saved before it was played gets its score.", parent=self):
+            return
+        self.add_btn.configure(state="disabled")
+        self.status_var.set("Adding to footieform.csv…")
+
+        def work():
+            try:
+                self.q.put(("added", (fmodel.add_games(done, path), None)))
+            except Exception as e:  # file problems etc.: say why
+                self.q.put(("added", (None, e)))
+        threading.Thread(target=work, daemon=True).start()
+
+    def _on_added(self, result, err):
+        self.add_btn.configure(state="normal" if self.games else "disabled")
+        if err:
+            self.status_var.set("footieform.csv not updated")
+            messagebox.showerror("Could not update footieform.csv", str(err), parent=self)
+            return
+        added, updated, skipped = result
+        msg = f"Added {added:,} game(s) to footieform.csv, filled in {updated:,}, {skipped:,} already there."
+        self.status_var.set(msg)
+        self._log(msg)
+        messagebox.showinfo("footieform.csv updated", msg, parent=self)
 
     # --- league table -----------------------------------------------------
 

@@ -55,6 +55,7 @@ tab and the other tools also let you browse to a file somewhere else.
     python live_winners.py                                             # today's winners, auto-refreshing
     python raceform_tk.py [file.csv | file.db]                         # CSV/SQLite viewer on its own
     python football.py -w                                              # live football scores (--help for more)
+    python football_model.py --day 2026-12-20                          # football predictions for a day
 
 ## The tabs
 
@@ -65,6 +66,10 @@ tab and the other tools also let you browse to a file somewhere else.
   the picks against the results afterwards.
 - **Football**: live football scores, fixtures, league tables and historical results (back to
   about 2001) from ESPN, with auto-refresh and CSV export. No account or key needed.
+  **Add to footieform.csv** keeps your football results file up to date.
+- **Football predictions**: home / draw / away, correct score and half-time / full-time chances
+  for coming matches, from a model fitted to `data/footieform.csv`, checked against the results
+  afterwards.
 - **Join CSV files**: stack CSV files into one, or append them to an existing file.
 - **CSV to table**: turn a CSV into a searchable, sortable web page (csvtotable).
 - **Convert data**: convert between CSV, SQLite and Parquet, and preview files.
@@ -90,6 +95,7 @@ page for every tab plus a suggested **Daily routine**.
 | `help_window.py`, `version.py` | the help window and the version number |
 | `live_winners.py` | small stand-alone window of today's winners |
 | `football.py`, `football_gui.py` | football scores from ESPN: the command line and the Football tab |
+| `football_model.py`, `football_predict_gui.py` | the football predictions model (also command line) and its tab |
 | `.schema` | raceform's SQLite table definition (a hidden file) |
 | `data/` | scrapes, racecards, picks and the download caches go here (`data/raw/`, `data/football_cache/`) |
 
