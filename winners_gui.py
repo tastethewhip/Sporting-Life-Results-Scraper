@@ -235,8 +235,9 @@ class WinnersFrame(ttk.Frame):
     def _run(self, form, races, runners, rebuild):
         try:
             model = self.model
-            if rebuild or model is None or self.model_form != form:
-                model = fm.load_or_train(form, HERE / "data", rebuild, stop=self.stop_event,
+            day = fm.card_day(races)
+            if rebuild or model is None or self.model_form != form or not fm.usable_for(model, day):
+                model = fm.load_or_train(form, HERE / "data", rebuild, stop=self.stop_event, before=day,
                                          on_progress=lambda f, msg: self.q.put(("progress", (f, msg))))
             self.q.put(("done", (model, form, fm.predict_card(model, races, runners))))
         except InterruptedError:
@@ -344,7 +345,7 @@ class WinnersFrame(ttk.Frame):
                 parts.append(f"{kind}: pick won {100 * m['top_pick']:.0f}% (form only "
                              f"{100 * f['top_pick']:.0f}%, SP fav {100 * m['favourite']:.0f}%)")
         self.stats_var.set(f"Tested on races since {self.model['holdout_from']} — " + "; ".join(parts)
-                           + f".  Form file ends {self.model['form_last']}.")
+                           + f".  Form used up to {self.model['form_last']}.")
 
     def _attach_results(self, results):
         for rc in self.cards:

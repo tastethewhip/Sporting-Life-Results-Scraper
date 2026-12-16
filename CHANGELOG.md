@@ -1,5 +1,21 @@
 # Changelog
 
+## 3.4.2 – 2026-12-16
+
+Fixes
+- **Probable winners no longer uses results from the day it is predicting.** If raceform.csv already
+  had results for the racecard's day (or later), the model learned from them, so trying it out on a
+  day that had been run gave picks that looked far too good, mostly with **form only**. It now only
+  uses results from before the racecard's date. Predicting before that day's results are added was
+  never affected.
+- If you tested it on past days with an earlier version, those scores were too high: run them again.
+
+Changes
+- Predicting a day that raceform.csv already covers needs its own model. It takes several minutes to
+  build and is saved separately (winners_model_<name>_past_card.pkl), so your everyday model is kept.
+- The line above the results says **Form used up to** and the last date used.
+- The same goes for the command line (`form_model.py` and `winners_cli.py`).
+
 ## 3.4.1 – 2026-12-15
 
 Changes

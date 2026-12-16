@@ -372,11 +372,12 @@ def _lines_from(f, since):
     return itertools.chain([header], rest)
 
 
-def build_dataset(form_path, on_progress=None, stop=None, years=None):
+def build_dataset(form_path, on_progress=None, stop=None, years=None, before=None):
     """Stream the form file oldest first, emitting one feature matrix per race.
 
     With `years`, only that many years before the file's last date are read; the first year of
     those just builds up horse histories and strike rates, so races are emitted after it.
+    With `before` (YYYY-MM-DD), runs on or after that day are ignored.
 
     Returns (races, horses, trainers, jockeys, last_date) where races is a list of
     (day_str, kind, X, winner_vector) and the rest is the state as of the end of the file.
@@ -386,6 +387,8 @@ def build_dataset(form_path, on_progress=None, stop=None, years=None):
     day_conn = []  # (trainer, jockey, won) for the current day; added once the day is over
     first = last = None
     end = _last_date(form_path)
+    if before:
+        end = min(end, date.fromordinal(ordinal(before) - 1).isoformat())
     since, train_from = None, TRAIN_FROM
     if years:
         start = ordinal(end) - round(365.25 * years)
@@ -429,6 +432,8 @@ def build_dataset(form_path, on_progress=None, stop=None, years=None):
 
     with open(form_path, newline="", encoding="utf-8") as f:
         for i, r in enumerate(csv.DictReader(_lines_from(f, since) if since else f)):
+            if before and r["date"] >= before:
+                continue
             if r["date"] != last:
                 if day_conn:  # previous day's racing is over: count it for strike rates
                     d = ordinal(last)
@@ -451,6 +456,8 @@ def build_dataset(form_path, on_progress=None, stop=None, years=None):
             rows.append(r)
         if rows:
             flush_race(rows)
+    if last is None:
+        raise ValueError(f"no runs before {before} in {form_path}" if before else f"no runs in {form_path}")
     d = ordinal(last)
     for t, j, w in day_conn:
         trainers.add(t, d, w)
@@ -521,8 +528,8 @@ def evaluate(model, races):
     return {"races": n, "top_pick": picks / n, "favourite": favs / n, "loglik": ll / n}
 
 
-def train(form_path, on_progress=None, stop=None, years=None):
-    races, horses, trainers, jockeys, last = build_dataset(form_path, on_progress, stop, years)
+def train(form_path, on_progress=None, stop=None, years=None, before=None):
+    races, horses, trainers, jockeys, last = build_dataset(form_path, on_progress, stop, years, before)
     models, stats = {}, {}
     for kind in ("flat", "jumps"):
         kr = [r for r in races if r[1] == kind]
@@ -536,7 +543,7 @@ def train(form_path, on_progress=None, stop=None, years=None):
             models[(kind, name)] = fit(kr, cols)  # final model uses everything
             log.info("%s/%s: %s", kind, name, stats.get((kind, name)))
     return {"version": MODEL_VERSION, "models": models, "stats": stats, "horses": horses,
-            "trainers": trainers, "jockeys": jockeys, "form_last": last,
+            "trainers": trainers, "jockeys": jockeys, "form_last": last, "before": before,
             "n_races": len(races), "holdout_from": HOLDOUT_FROM}
 
 
@@ -544,19 +551,37 @@ def cache_path(form_path, out_dir):
     return Path(out_dir) / f"winners_model_{Path(form_path).stem}.pkl"
 
 
-def load_or_train(form_path, out_dir, rebuild=False, on_progress=None, stop=None, years=None):
+def card_day(races_path):
+    """The (first) day on a races file, or None if it has no races."""
+    return min((r["date"] for r in read_csv(races_path) if r.get("date")), default=None)
+
+
+def usable_for(model, day):
+    """True if the model knows everything before `day` that it was given, and nothing from `day` on."""
+    before = model.get("before")
+    return before == day if before else not day or model["form_last"] < day
+
+
+def load_or_train(form_path, out_dir, rebuild=False, on_progress=None, stop=None, years=None, before=None):
     """Load the cached model for this form file, or build it (a couple of minutes) and cache it.
-    `years` limits training to the file's last few years (None: all of it)."""
+    `years` limits training to the file's last few years (None: all of it).
+    `before` is the day being predicted: if the file already has results from that day on, they are
+    left out and the model is cached separately, so the everyday model isn't replaced."""
+    if before and _last_date(form_path) < before:
+        before = None  # nothing to leave out
     st = os.stat(form_path)
-    sig = (MODEL_VERSION, st.st_size, int(st.st_mtime)) + ((years,) if years else ())
+    sig = (MODEL_VERSION, st.st_size, int(st.st_mtime)) + ((years,) if years else ()) + ((f"before {before}",) if before else ())
     path = cache_path(form_path, out_dir)
+    if before:
+        path = path.with_name(f"{path.stem}_past_card.pkl")
+        log.info("form file has results from %s on; leaving them out", before)
     if path.exists() and not rebuild:
         with open(path, "rb") as f:
             m = pickle.load(f)
         if m.get("sig") == sig:
             return m
-        log.info("form file changed; rebuilding model")
-    m = train(form_path, on_progress, stop, years)
+        log.info("form file or race day changed; rebuilding model")
+    m = train(form_path, on_progress, stop, years, before)
     m["sig"] = sig
     Path(out_dir).mkdir(parents=True, exist_ok=True)
     with open(path, "wb") as f:
@@ -764,7 +789,7 @@ def main(argv=None):
             last_shown[0] = pct
             log.info("%s (%d%%)", msg, pct)
 
-    model = load_or_train(a.form, a.out, a.rebuild, progress)
+    model = load_or_train(a.form, a.out, a.rebuild, progress, before=card_day(a.races))
     for (kind, name), s in sorted(model["stats"].items()):
         log.info("holdout %s/%s: %d races, top pick won %.1f%% (favourite %.1f%%)",
                  kind, name, s["races"], 100 * s["top_pick"], 100 * s["favourite"])

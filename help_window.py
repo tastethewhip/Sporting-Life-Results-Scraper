@@ -345,7 +345,9 @@ Click a runner to see what pushed its chance up (green) or down (red).
 - **Export picks…** saves the picks as picks_<date>.csv.
 
 > Nothing about a race's own result is used to predict it: the model only uses runs from
-> earlier days.
+> earlier days. If raceform.csv already has results from the card's day or later (e.g. you are
+> testing on a day that has been run), they are left out. That needs its own model, which takes
+> a few minutes to build and is saved separately (winners_model_<name>_past_card.pkl).
 """)
 
 # =============================================================================================

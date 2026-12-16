@@ -186,7 +186,7 @@ def stats_line(model):
             parts.append(f"{kind}: pick won {100 * m['top_pick']:.0f}% (form only "
                          f"{100 * f['top_pick']:.0f}%, SP fav {100 * m['favourite']:.0f}%)")
     return (f"Tested on races since {model['holdout_from']} — " + "; ".join(parts)
-            + f".  Form file ends {model['form_last']}.")
+            + f".  Form used up to {model['form_last']}.")
 
 
 # --- the browser --------------------------------------------------------------------------------
@@ -451,7 +451,7 @@ def main(argv=None):
     try:
         # load_or_train reuses the cached model when the form file hasn't changed, so after the
         # first (slow) run this is near-instant. --rebuild forces a fresh fit, like the checkbox.
-        model = fm.load_or_train(a.form, HERE / "data", a.rebuild, on_progress=progress)
+        model = fm.load_or_train(a.form, HERE / "data", a.rebuild, on_progress=progress, before=fm.card_day(a.races))
         cards = fm.predict_card(model, a.races, runners)
     except KeyboardInterrupt:
         progress.finish()
