@@ -8,7 +8,7 @@ odds), so race JSON is not cached; horse breeding is, under <out>/raw/horses/.
 Examples:
     python sl_racecards.py                        # today's cards
     python sl_racecards.py --tomorrow --uk-ire
-    python sl_racecards.py --date 2026-10-22
+    python sl_racecards.py --date 2026-10-22      # up to 6 days ahead, or any past day
     python sl_racecards.py --saved "Tomorrow's Racecards - Horse Racing - Sporting Life.html" --uk-ire
     python sl_racecards.py --race-url https://www.sportinglife.com/racing/racecards/2026-10-25/aintree/racecard/945188/little-lights-loop-conditional-jockeys-handicap-hurdle --uk-ire
 """
@@ -68,6 +68,10 @@ SAVED_RACE_RE = re.compile(
     r"/racing/racecards/(\d{4}-\d\d-\d\d)/([a-z0-9-]+)/racecard(?:-plus)?/(\d+)/([a-z0-9-]+)")
 
 
+# The address of one race's result page; its racecard has the same id.
+RESULT_RACE_RE = re.compile(r"/racing/results/(\d{4}-\d\d-\d\d)/([a-z0-9-]+)/(\d+)/([a-z0-9-]+)")
+
+
 def saved_race_paths(source):
     """{date: free racecard path of one race that day} from a page saved from the browser, or
     from a race's address (copied from the browser) given instead of a file.
@@ -76,12 +80,29 @@ def saved_race_paths(source):
     is served for any day and lists every meeting on its day, so one race link stands in for the
     index."""
     source = str(source).strip()
-    is_link = SAVED_RACE_RE.search(source) or re.match(r"(https?://|www\.)", source)
+    is_link = SAVED_RACE_RE.search(source) or RESULT_RACE_RE.search(source) or re.match(r"(https?://|www\.)", source)
     text = source if is_link else Path(source).read_text(encoding="utf-8", errors="replace")
     out = {}
-    for d, course, race_id, slug in SAVED_RACE_RE.findall(text):
+    found = SAVED_RACE_RE.findall(text) or (RESULT_RACE_RE.findall(text) if is_link else [])
+    for d, course, race_id, slug in found:
         out.setdefault(d, f"/racing/racecards/{d}/{course}/racecard/{race_id}/{slug}")
     return out
+
+
+def past_index(client, day):
+    """Racecard path of one race on a past day, found from that day's results page."""
+    for _, rs in sl_results.day_races(client, day, False):
+        return race_url(rs)[len(sl_results.BASE):]
+    raise ValueError(f"Sporting Life has no races for {day}")
+
+
+def have_card(out, day):
+    """True if a racecard with races in it is already saved for the day."""
+    p = Path(out) / f"cards_races_{day}.csv"
+    if not p.is_file():
+        return False
+    with open(p, encoding="utf-8") as f:
+        return sum(1 for _ in zip(f, range(2))) > 1
 
 
 def day_races(client, day, uk_ire_only, index=None):
@@ -206,9 +227,11 @@ def best_odds(ride):
     return best.get("fractionalOdds"), best.get("decimalOdds"), best.get("bookmakerName")
 
 
-def last_runs(horse):
+def last_runs(horse, day):
+    """The horse's latest runs before the race day (a past card also lists the race itself and later)."""
     out = {}
-    runs = sorted(horse.get("previous_results") or [], key=lambda r: r.get("date") or "", reverse=True)
+    runs = sorted((r for r in horse.get("previous_results") or [] if (r.get("date") or "") < day),
+                  key=lambda r: r.get("date") or "", reverse=True)
     for i, run in enumerate(runs[:LAST_RUNS], 1):
         reason = (run.get("casualty") or {}).get("reason", "")
         pos = run.get("position") or sl_results.CASUALTY_CODES.get(reason, reason)
@@ -237,6 +260,10 @@ def runner_rows(race):
         horse = ride.get("horse") or {}
         headgear = ride.get("headgear") or []
         life = (ride.get("horse_lifetime_stats") or [{}])[0]
+        # Career totals are as of now, so once the race has been run they give its result away.
+        if rs["date"] < date.today().isoformat() or any(
+                (r.get("date") or "") >= rs["date"] for r in horse.get("previous_results") or []):
+            life = {}
         bo, bd, bb = best_odds(ride)
         name = horse.get("name")
         yield {
@@ -280,7 +307,7 @@ def runner_rows(race):
             "commentary": (ride.get("commentary") or "").strip(),
             "rp_sex": ((horse.get("sex") or {}).get("type") or "").upper(),
             "rp_hg": "".join(h.get("symbol", "") for h in headgear),
-            **last_runs(horse),
+            **last_runs(horse, rs["date"]),
         }
 
 
@@ -288,7 +315,7 @@ def parse_args(argv):
     p = argparse.ArgumentParser(description="Scrape racecards from sportinglife.com")
     g = p.add_mutually_exclusive_group()
     g.add_argument("--tomorrow", action="store_true", help="tomorrow's cards (default: today)")
-    g.add_argument("--date", type=date.fromisoformat, help="a date up to about 6 days ahead")
+    g.add_argument("--date", type=date.fromisoformat, help="a date up to about 6 days ahead, or a past day")
     src = p.add_mutually_exclusive_group()
     src.add_argument("--saved", type=Path, metavar="HTML",
                      help="racecards page saved from a browser, for days the site won't serve the "
@@ -333,6 +360,9 @@ def scrape(day, out, uk_ire=False, delay=1.0, breeding=True, on_race=None, on_pr
             raise ValueError(f"{saved} has no races for {day}")
         log.info("%s: meetings from %s", day, index)
     client = Client(delay=delay)
+    if not index and day < date.today():
+        index = past_index(client, day)
+        log.info("%s: past day, meetings from %s", day, index)
     raw_dir = out / "raw"
     out.mkdir(parents=True, exist_ok=True)
     races_path = out / f"cards_races_{day}.csv"
@@ -389,6 +419,8 @@ def main(argv=None):
     a = parse_args(argv)
     logging.basicConfig(level=logging.DEBUG if a.verbose else logging.INFO,
                         format="%(asctime)s %(levelname)s %(message)s", datefmt="%H:%M:%S")
+    if a.day < date.today() and have_card(a.out, a.day):
+        sys.exit(f"{a.out} already has a racecard for {a.day}; delete it first or use another --out")
     scrape(a.day, a.out, uk_ire=a.uk_ire, delay=a.delay, breeding=a.breeding, saved=a.saved)
 
 

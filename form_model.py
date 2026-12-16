@@ -629,6 +629,9 @@ def card_horse(model, u, day, year):
                   going_code(u.get(f"last{i}_going")), race_class(u.get(f"last{i}_class")),
                   u.get(f"last{i}_pos"), to_float(u.get(f"last{i}_ran")), u.get(f"last{i}_comment"))
     # The card's career totals cover runs the form file may not have (abroad, after it ends).
+    # A card fetched after the race has totals that include it (and anything since): don't use those.
+    if any((u.get(f"last{i}_date") or "") and ordinal(u[f"last{i}_date"]) >= day for i in range(1, RECENT + 1)):
+        return h, known is not None
     runs, wins, placed = (int(to_float(u.get(k)) or 0) for k in ("runs", "wins", "placed"))
     if runs > h.runs:
         h.runs, h.wins, h.places = runs, max(wins, h.wins), max(placed, h.places)
@@ -661,7 +664,7 @@ def predict_card(model, races_path, runners_path):
         runners.setdefault(u["race_id"], []).append(u)
     out = []
     for rc in read_csv(races_path):
-        field = [u for u in runners.get(rc["race_id"], []) if u.get("status", "RUNNER") != "NONRUNNER"]
+        field = [u for u in runners.get(rc["race_id"], []) if u.get("status", "RUNNER") not in ("NONRUNNER", "WITHDRAWN")]
         if not field:
             continue
         day = ordinal(rc["date"])

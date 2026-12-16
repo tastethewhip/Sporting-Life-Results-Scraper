@@ -1,5 +1,26 @@
 # Changelog
 
+## 3.5.0 – 2026-12-16
+
+New
+- **Racecards for past days.** On the Racecards tab, type a date in the Day box (10/12/2026 or
+  2026-12-10), or paste the address of any race that day (racecard or result page), and press
+  **Scrape**. Then choose that cards_races file on the Probable winners tab to test the picks on it.
+  On the command line: `python sl_racecards.py --date 2026-12-10 --uk-ire`.
+- You are asked before a past card replaces one you already have: a card saved before racing is the
+  better test. The command line stops instead.
+
+Fixes
+- **Probable winners:** a racecard fetched after the race has career runs, wins and places that
+  include that race and later ones. These are no longer used, and past cards leave them blank. The
+  "last run" columns only list runs from before the race day.
+- Withdrawn horses are left out of the picks, as non-runners already were.
+
+Good to know
+- Past cards have the final prices, not the morning ones. **Form only** doesn't use prices.
+- The model learns from races since 2021, so test days from about 2022 on.
+- Each new past day needs its own model, which takes several minutes to build.
+
 ## 3.4.2 – 2026-12-16
 
 Fixes

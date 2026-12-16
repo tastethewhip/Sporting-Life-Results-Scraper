@@ -8,7 +8,7 @@ import subprocess
 import sys
 import threading
 import tkinter as tk
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
@@ -88,7 +88,7 @@ class RacecardsFrame(ttk.Frame):
             self.days[f"{label} ({d.strftime('%a %d %b')})"] = d
         ttk.Label(f, text="Day").grid(row=0, column=0, sticky="w")
         self.day_var = tk.StringVar(value=next(iter(self.days)))
-        ttk.Combobox(f, textvariable=self.day_var, values=list(self.days), state="readonly",
+        ttk.Combobox(f, textvariable=self.day_var, values=list(self.days),
                      width=24).grid(row=0, column=1, sticky="w", padx=(4, 12))
 
         self.uk_ire_var = tk.BooleanVar(value=True)
@@ -114,6 +114,8 @@ class RacecardsFrame(ttk.Frame):
         # For days the site won't serve the scraper: a racecards page saved from the browser, or
         # the address of any one race that day pasted in.
         self.saved_var = tk.StringVar()
+        ttk.Label(f, text="For a past day, type its date in Day (e.g. 10/12/2026) or paste a race link below.",
+                  foreground="grey").grid(row=3, column=1, columnspan=5, sticky="w", padx=4)
         ttk.Label(f, text="Saved page\nor race link").grid(row=2, column=0, sticky="w", pady=(6, 0))
         ttk.Entry(f, textvariable=self.saved_var).grid(row=2, column=1, columnspan=4, sticky="ew",
                                                        padx=(4, 4), pady=(6, 0))
@@ -212,17 +214,30 @@ class RacecardsFrame(ttk.Frame):
             self.saved_var.set(p)
             self._day_from_saved(p)
 
+    def _chosen_day(self):
+        """The day picked from the list or typed in, or None if it can't be read as a date."""
+        text = self.day_var.get().strip()
+        if text in self.days:
+            return self.days[text]
+        for fmt in ("%Y-%m-%d", "%d/%m/%Y", "%d/%m/%y", "%d-%m-%Y", "%d %b %Y", "%d %B %Y"):
+            try:
+                return datetime.strptime(text, fmt).date()
+            except ValueError:
+                pass
+        return None
+
     def _day_from_saved(self, source):
-        """Pick the latest day the saved page or race link has races for, if it's on offer and
-        the chosen day isn't in it. Returns False if it has no race links at all."""
+        """Set the day to the latest one the saved page or race link has races for, if the chosen
+        day isn't in it. Returns False if it has no race links at all."""
         try:
             days = cards.saved_race_paths(source)
         except OSError:
             return False
-        if days and self.days[self.day_var.get()].isoformat() not in days:
-            for label, d in self.days.items():
-                if d.isoformat() == max(days):
-                    self.day_var.set(label)
+        chosen = self._chosen_day()
+        if days and (chosen is None or chosen.isoformat() not in days):
+            latest = date.fromisoformat(max(days))
+            self.day_var.set(next((label for label, d in self.days.items() if d == latest),
+                                  latest.strftime("%d/%m/%Y")))
         return bool(days)
 
     def _open_folder(self):
@@ -244,7 +259,16 @@ class RacecardsFrame(ttk.Frame):
             messagebox.showerror("Invalid input", "No race links in the saved page or race link.\n"
                                  "Choose a saved racecards page, or paste the address of one race.")
             return
-        self.day = self.days[self.day_var.get()]
+        day = self._chosen_day()
+        if day is None:
+            messagebox.showerror("Invalid input", "Choose a day from the list, or type a date like 10/12/2026.")
+            return
+        if day < date.today() and cards.have_card(self.out_var.get(), day) and not messagebox.askyesno(
+                "Replace saved racecard?",
+                f"You already have a racecard for {day:%d/%m/%Y}. If it was saved before racing it is better "
+                "for testing than one fetched now.\n\nReplace it?", default="no"):
+            return
+        self.day = day
 
         self.cards.clear()
         self.by_iid.clear()

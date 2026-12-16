@@ -83,7 +83,7 @@ SportAPI's terms also don't allow passing on its raw data as a feed. If you publ
 
 - **Scrape results**: download results for a date range, watch replays, export CSV, add them to
   raceform.csv and fill in missing times and late comments.
-- **Racecards**: today's or a coming day's racecards, with runners, forecasts, Spotlight and form.
+- **Racecards**: today's, a coming day's or a past day's racecards, with runners, forecasts, Spotlight and form.
 - **Probable winners**: ranks each race's runners with a model fitted to raceform.csv, and checks
   the picks against the results afterwards.
 - **Football**: live football scores, fixtures, league tables and historical results (back to

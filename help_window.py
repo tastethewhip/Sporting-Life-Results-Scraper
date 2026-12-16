@@ -275,6 +275,10 @@ Downloads racecards (declared runners) from Sporting Life.
 ## Choosing the day
 - **Day**: today, tomorrow, or any of the next six days (the site lists cards about that far
   ahead). Cards are usually published around midnight the day before.
+- **A past day**: type its date in the Day box (10/12/2026 or 2026-12-10), or paste the address
+  of one of its races (racecard or result page) into **Saved page or race link**. Then use the
+  card on [[Probable winners]] to test the picks. Career runs, wins and places are left blank,
+  because the site only has today's totals, and the prices are the final ones.
 - **UK & Ireland only**, **Get sire/dam (slower)** and **Delay (s)** work as on
   [[Scrape results]].
 - **Output**: where the cards are saved (normally the data folder).
@@ -309,6 +313,8 @@ Ranks each race's runners by their chance of winning, using a model learned from
 - **Races (cards_races)**: the day's racecard, from the [[Racecards]] tab. Today's is filled in
   for you.
 - **Runners (cards_runners)**: filled in automatically to match the Races file.
+- **A past day without a saved card**: fetch it on the [[Racecards]] tab by typing its date, then
+  choose its cards_races file here with **Browse…**.
 Pick CSV files here, not the model's .pkl file.
 
 ## Finding winners
