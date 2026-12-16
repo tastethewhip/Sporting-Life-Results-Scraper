@@ -41,7 +41,6 @@ DETAIL_SECS = 600       # scorers and red cards of a live game, when its score h
 STALE_SECS = 900        # if a request fails, the last scores are shown for up to this long
 KEEP_BACK = 40          # requests left in the day below which scorers are no longer asked for
 STATUS = {"PENS": "FT-Pens", "Cancelled": "Canceled"}   # SportAPI's word -> ESPN's
-BBC = "https://www.bbc.co.uk/sport/football/{}/scores-fixtures"   # opened in the browser on double-click
 
 _lock = threading.Lock()
 _days = {}       # day -> (time fetched, [game])
@@ -219,6 +218,7 @@ def side_events(f, side):
 
 
 def to_game(f, names):
+    import football_data as fd
     st, ko, alias = state(f["status"]), kickoff(f), ALIASES[f["league_name"]]
     home, away = names.get(f["home_team"], f["home_team"]), names.get(f["away_team"], f["away_team"])
     clock = f.get("minute") or ""
@@ -231,7 +231,7 @@ def to_game(f, names):
             "hid": home, "aid": away, "hs": str(hs), "as": str(as_),
             "hpen": f.get("penalty_home"), "apen": f.get("penalty_away"), "details": [],
             "venue": "", "attendance": "", "url": f"{API}/fixtures/{f['id']}",
-            "page": BBC.format(f["league_name"].lower().replace(" ", "-")),
+            "page": fd.spfl_page(f["league_name"], st),
             "home_events": side_events(f, "home") if played else [],
             "away_events": side_events(f, "away") if played else [],
             "ht": tuple(map(int, ht)) if st == "post" and None not in ht else None, "source": "sportapi"}

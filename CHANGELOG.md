@@ -1,5 +1,12 @@
 # Changelog
 
+## 3.5.1 – 2026-12-16
+
+Changed
+- **Football tab:** double-clicking a Scottish League One or League Two game now opens the league's
+  page on spfl.co.uk instead of BBC Sport: results for a finished game, fixtures for one still to
+  come, and Match Day for one being played.
+
 ## 3.5.0 – 2026-12-16
 
 New

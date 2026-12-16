@@ -72,7 +72,8 @@ midnight (UTC).
 Keep your key to yourself. It is saved in your home folder, not the program folder. To remove it,
 press **SportAPI key…** and OK with the box empty.
 
-Double-clicking one of these games opens the league's BBC Sport scores page.
+Double-clicking one of these games opens the league's page on spfl.co.uk: results for
+a finished game, fixtures for one still to come, Match Day for one being played.
 **Add to footieform.csv** adds them too, matched by date and teams.
 
 ## Historical results

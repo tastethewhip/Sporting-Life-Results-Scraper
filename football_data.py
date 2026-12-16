@@ -242,6 +242,15 @@ def public_copy(src, dst, log=print):
     return len(dropped), added
 
 
+def spfl_page(league, state):
+    """The SPFL page opened on double-click: results for a finished game, fixtures for one not
+    played yet, Match Day Live for one being played."""
+    if state == "in":
+        return "https://spfl.co.uk/match-day"
+    name = league.lower().replace("scottish ", "").replace(" ", "-")
+    return f"https://spfl.co.uk/league/{name}/{'results' if state == 'post' else 'fixtures'}"
+
+
 def fixture(league, day, hh, mm, home, away, score=None, ht=None):
     alias = next(a for a, (_, n) in fb.LEAGUES.items() if n == league)
     ko = dt.datetime(day.year, day.month, day.day, hh, mm).astimezone()
@@ -251,7 +260,7 @@ def fixture(league, day, hh, mm, home, away, score=None, ht=None):
             "hid": home, "aid": away, "hs": score[0] if score else "", "as": score[1] if score else "",
             "hpen": None, "apen": None, "details": [], "venue": "", "attendance": "",
             "url": BASE + "scotlandm.php",
-            "page": "https://www.bbc.co.uk/sport/football/" + league.lower().replace(" ", "-") + "/scores-fixtures", "home_events": [], "away_events": [], "ht": ht,
+            "page": spfl_page(league, "post" if score else "pre"), "home_events": [], "away_events": [], "ht": ht,
             "source": "football-data"}
 
 
