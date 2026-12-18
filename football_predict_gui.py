@@ -14,6 +14,7 @@ from tkinter import filedialog, messagebox, ttk
 import football as fb
 import football_data as fd
 import football_model as fm
+import ladbrokes as lb
 import sportapi
 from help_window import TAB_TOPICS, topic
 
@@ -26,10 +27,16 @@ GRID = 6  # score grid shows 0..GRID-1 goals, plus a "GRID+" row and column
 MATCH_COLS = [("date", "Date", 85), ("time", "KO", 45), ("league", "League", 140),
               ("home", "Home", 160), ("away", "Away", 160), ("p_home", "Home %", 55),
               ("p_draw", "Draw %", 55), ("p_away", "Away %", 55), ("call", "Call", 150),
-              ("fair", "Fair", 50), ("score", "Likely score", 75), ("score_p", "Score %", 60),
-              ("over", "O2.5 %", 55), ("btts", "BTTS %", 55), ("htft", "HT/FT", 80),
+              ("fair", "Fair", 50), ("price", "Price", 55), ("value", "Value", 50),
+              ("score", "Likely score", 75), ("score_p", "Score %", 60),
+              ("score_price", "Score price", 75), ("score_value", "Score value", 75),
+              ("over", "O2.5 %", 55),
+              ("ou_price", "O/U price", 80), ("ou_value", "O/U value", 65), ("btts", "BTTS %", 55),
+              ("btts_price", "BTTS price", 80), ("btts_value", "BTTS value", 70),
+              ("htft", "HT/FT", 80), ("htft_price", "HT/FT price", 75), ("htft_value", "HT/FT value", 75),
               ("result", "Result", 95)]
 HTFT_NAMES = {"H": "home", "D": "draw", "A": "away"}
+VALUE = 1.1  # chance × decimal price above this (green) means the price looks bigger than the chance
 GRID_COLS = [("h", "Home \\ Away", 85)] + [(str(j), str(j) if j < GRID else f"{GRID}+", 55)
                                          for j in range(GRID + 1)]
 
@@ -74,6 +81,57 @@ calls, likely scores, and (for comparison) how often simply backing the home tea
 
 The grey line shows a **back-test**: the model rebuilt every week over the last 120 days of
 footieform.csv and tried on the following week's games, which is a fair idea of how it does.
+
+## Ladbrokes prices and profit / loss
+**Predict** and **Check results** also fetch Ladbrokes' home / draw / away prices for games that
+haven't kicked off. **Price** is Ladbrokes' price for the Call and **Value** is the Call's chance ×
+that price (as a decimal): over 1.10 (green text) means the price looks bigger than the chance.
+**O/U price** is Ladbrokes' price for the over / under 2.5 goals call (Over when O2.5 % is
+over 50%, otherwise Under) and **O/U value** is that call's chance × price, worked out the same way.
+Click a match to see all the prices.
+
+Once a game kicks off Ladbrokes changes or suspends its prices, so the tab keeps the last price it
+fetched before kick-off: press **Check results** shortly before the games start to take the latest
+prices. Games predicted after they've kicked off (e.g. **Yesterday**) have no price.
+
+The second line above the table adds up £1 level stakes on games played so far that had a price:
+- **Call**: £1 on every Call.
+- **Value calls**: £1 on the Calls whose Value is over 1.10.
+- **Favourite**: £1 on Ladbrokes' favourite (shortest price) every time.
+- **Home every time**: £1 on the home team every time.
+
+the third line does the same for over / under 2.5 goals:
+- **O/U call**: £1 on Over or Under, whichever the model makes likelier.
+- **O/U value calls**: £1 on the O/U calls whose O/U value is over 1.10.
+- **Over every time** / **Under every time**: for comparison.
+
+and the fourth for both teams to score (**BTTS price** is Ladbrokes' price for the model's call,
+Yes when BTTS % is over 50%, otherwise No; **BTTS value** is its chance × price):
+- **BTTS call**: £1 on the BTTS call every time.
+- **BTTS value calls**: £1 on the BTTS calls whose BTTS value is over 1.10.
+- **Yes every time** / **No every time**: for comparison.
+
+and the fifth for correct score (**Score price** is Ladbrokes' price for the Likely score and
+**Score value** is its Score % × price):
+- **Likely score**: £1 on the Likely score every time.
+- **Score value calls**: £1 on the Likely scores whose Score value is over 1.10.
+- **Favourite**: £1 on Ladbrokes' shortest-priced score.
+- **1-1 every time**: for comparison.
+
+Click a match to see Ladbrokes' price and value beside each of the top 10 scores.
+
+and the sixth for the half-time / full-time double result (**HT/FT price** and **HT/FT value**
+are Ladbrokes' price for the HT/FT call and its chance × price):
+- **HT/FT call**: £1 on the HT/FT call every time.
+- **HT/FT value calls**: £1 on the HT/FT calls whose HT/FT value is over 1.10.
+- **Favourite**: £1 on Ladbrokes' shortest-priced double result.
+- **H/H every time**: £1 on home leading at half-time and winning, for comparison.
+
+HT/FT bets only count games whose half-time score is known (from the scorers' minutes or
+football-data). Click a match to see Ladbrokes' price and value for all nine double results; a
+value over 1.10 shows in green.
+
+Prices aren't saved anywhere: they're only for the matches on screen.
 
 ## Keeping footieform.csv up to date
 - **Update results file** fetches every game since the last one in footieform.csv (for its
@@ -192,7 +250,9 @@ class FootballPredictFrame(ttk.Frame):
                                             "to the results file before the first day shown.")
         ttk.Label(self, textvariable=self.stats_var, foreground="grey", padding=(8, 0, 8, 6)).pack(fill="x")
         self.results_var = tk.StringVar()
-        ttk.Label(self, textvariable=self.results_var, padding=(8, 0, 8, 6)).pack(fill="x")
+        ttk.Label(self, textvariable=self.results_var, padding=(8, 0, 8, 2)).pack(fill="x")
+        self.pl_var = tk.StringVar()
+        ttk.Label(self, textvariable=self.pl_var, padding=(8, 0, 8, 6)).pack(fill="x")
 
     def _tree(self, parent, cols, stretch, height=None):
         frame = ttk.Frame(parent)
@@ -240,6 +300,7 @@ class FootballPredictFrame(ttk.Frame):
         self.match_tree.tag_configure("lost", background="#f6d5d8")
         self.match_tree.tag_configure("live", foreground="#0a7d16")
         self.match_tree.tag_configure("strong", font=("TkDefaultFont", 9, "bold"))
+        self.match_tree.tag_configure("value", foreground="#1a7f37")
         self.grid_tree.tag_configure("odd", background="#f2f4f7")
         self.match_tree.bind("<<TreeviewSelect>>", self._show_match)
 
@@ -334,7 +395,11 @@ class FootballPredictFrame(ttk.Frame):
             fixtures = self._fetch(aliases, start, end)
             self.rows = rows
             fixtures += self._fd_fixtures(rows, start, end, fixtures)
-            self.q.put(("done", self._predict(model, fixtures)))
+            out = self._predict(model, fixtures)
+            prices = self._prices([m["fx"] for m in out], start, end)
+            for m in out:
+                m["price"] = prices.get(m["fx"]["id"])
+            self.q.put(("done", out))
         except InterruptedError:
             self.q.put(("error", None))
         except Exception as e:  # surface anything unexpected in the GUI
@@ -357,6 +422,21 @@ class FootballPredictFrame(ttk.Frame):
             p = fm.predict(model, f["home_full"], f["away_full"], f["league"], f["venue"])
             out.append({"fx": f, "p": p})
         return out
+
+    def _prices(self, fixtures, start, end):
+        """{fixture id: {"H": "13/8", ...}} from Ladbrokes for fixtures not yet kicked off."""
+        if not fixtures:
+            return {}
+        self.q.put(("progress", (0.97, "Fetching Ladbrokes prices…")))
+        try:
+            found = lb.match(fixtures, lb.fetch(start, end))
+        except Exception as e:  # no prices shouldn't stop the predictions
+            self.q.put(("log", f"Ladbrokes prices: {type(e).__name__}: {e}"))
+            return {}
+        waiting = sum(f["state"] == "pre" for f in fixtures)
+        if waiting:
+            self.q.put(("log", f"Ladbrokes prices for {len(found)} of {waiting} games not yet kicked off"))
+        return {fid: g["prices"] for fid, g in found.items()}
 
     def _backtest(self, path, games):
         """Back-test stats, cached by results file and its time stamp (it takes a while)."""
@@ -392,7 +472,9 @@ class FootballPredictFrame(ttk.Frame):
                 fresh = {f["id"]: f for f in self._fetch(aliases, days[0], days[-1])}
                 if any(m["fx"].get("source") for m in self.matches):
                     fresh.update({f["id"]: f for f in self._fd_fixtures(self.rows, days[0], days[-1], [])})
-                self.q.put(("checked", fresh))
+                waiting = [fresh.get(m["fx"]["id"], m["fx"]) for m in self.matches]
+                prices = self._prices([f for f in waiting if f["state"] == "pre"], days[0], days[-1])
+                self.q.put(("checked", (fresh, prices)))
             except InterruptedError:
                 self.q.put(("error", None))
             except Exception as e:
@@ -508,9 +590,12 @@ class FootballPredictFrame(ttk.Frame):
                     self._log(f"{len(data)} matches predicted")
                     self._done(f"{len(data)} matches")
                 elif kind == "checked":
+                    fresh, prices = data
                     for m in self.matches:
-                        if m["fx"]["id"] in data:
-                            m["fx"] = data[m["fx"]["id"]]
+                        if m["fx"]["id"] in fresh:
+                            m["fx"] = fresh[m["fx"]["id"]]
+                        if m["fx"]["id"] in prices:  # the latest price before kick-off
+                            m["price"] = prices[m["fx"]["id"]]
                     played = sum(m["fx"]["state"] == "post" for m in self.matches)
                     self._done(f"{played} of {len(self.matches)} played")
                 elif kind == "updated":
@@ -565,6 +650,56 @@ class FootballPredictFrame(ttk.Frame):
             return None
         return tuple(sum(x <= 45 for x in mins) for mins in sides)
 
+    @staticmethod
+    def _price(m, outcome):
+        """(Ladbrokes price as text, as a decimal) for "H", "D" or "A"; ("", None) without one."""
+        frac = (m.get("price") or {}).get(outcome, "")
+        return frac, lb.decimal(frac)
+
+    def _value(self, m):
+        dec = self._price(m, m["p"]["call"])[1]
+        return m["p"]["call_p"] * dec if dec else None
+
+    @staticmethod
+    def _ou_call(m):
+        """("O", chance) or ("U", chance): the likelier side of over / under 2.5 goals."""
+        o = m["p"]["over2.5"]
+        return ("O", o) if o > 0.5 else ("U", 1 - o)
+
+    def _ou_value(self, m):
+        side, chance = self._ou_call(m)
+        dec = self._price(m, side)[1]
+        return chance * dec if dec else None
+
+    @staticmethod
+    def _btts_call(m):
+        """("Y", chance) or ("N", chance): the likelier answer to both teams to score."""
+        b = m["p"]["btts"]
+        return ("Y", b) if b > 0.5 else ("N", 1 - b)
+
+    def _btts_value(self, m):
+        side, chance = self._btts_call(m)
+        dec = self._price(m, side)[1]
+        return chance * dec if dec else None
+
+    def _btts_text(self, m):
+        side = self._btts_call(m)[0]
+        frac = self._price(m, side)[0]
+        return f"{'Yes' if side == 'Y' else 'No'} {frac}" if frac else ""
+
+    def _score_value(self, m):
+        dec = self._price(m, m["p"]["score"])[1]
+        return m["p"]["score_p"] * dec if dec else None
+
+    def _htft_value(self, m):
+        dec = self._price(m, m["p"]["htft_call"])[1]
+        return m["p"]["htft"][m["p"]["htft_call"]] * dec if dec else None
+
+    def _ou_text(self, m):
+        side = self._ou_call(m)[0]
+        frac = self._price(m, side)[0]
+        return f"{'Over' if side == 'O' else 'Under'} {frac}" if frac else ""
+
     def _call_text(self, m):
         c, fx = m["p"]["call"], m["fx"]
         return fx["home_full"] if c == "H" else fx["away_full"] if c == "A" else "Draw"
@@ -597,12 +732,21 @@ class FootballPredictFrame(ttk.Frame):
                 tags += ("live",)
             if p["call_p"] >= 0.6:
                 tags += ("strong",)
+            value, ou_value, hf_value = self._value(m), self._ou_value(m), self._htft_value(m)
+            bt_value, sc_value = self._btts_value(m), self._score_value(m)
+            if value and value > VALUE:
+                tags += ("value",)
             iid = self.match_tree.insert("", "end", tags=tags, values=(
                 fx["day"].isoformat(), fx["kickoff"].strftime("%H:%M"), fx["league"],
                 fx["home_full"], fx["away_full"], pct(p["home"]), pct(p["draw"]), pct(p["away"]),
-                self._call_text(m), fm.fair_odds(p["call_p"]), p["score"],
-                f"{100 * p['score_p']:.1f}%", pct(p["over2.5"]), pct(p["btts"]),
-                f"{p['htft_call']} {pct(p['htft'][p['htft_call']])}{htft_hit}", result))
+                self._call_text(m), fm.fair_odds(p["call_p"]), self._price(m, p["call"])[0],
+                f"{value:.2f}" if value else "", p["score"],
+                f"{100 * p['score_p']:.1f}%", self._price(m, p["score"])[0],
+                f"{sc_value:.2f}" if sc_value else "", pct(p["over2.5"]), self._ou_text(m),
+                f"{ou_value:.2f}" if ou_value else "", pct(p["btts"]), self._btts_text(m),
+                f"{bt_value:.2f}" if bt_value else "",
+                f"{p['htft_call']} {pct(p['htft'][p['htft_call']])}{htft_hit}",
+                self._price(m, p["htft_call"])[0], f"{hf_value:.2f}" if hf_value else "", result))
             self.by_iid[iid] = m
         self._show_results(shown)
 
@@ -610,6 +754,7 @@ class FootballPredictFrame(ttk.Frame):
         played = [m for m in shown if self._played(m["fx"])]
         if not played:
             self.results_var.set("")
+            self.pl_var.set("")
             return
         right = score = top3 = home = ou = hf = hf_n = 0
         for m in played:
@@ -630,6 +775,74 @@ class FootballPredictFrame(ttk.Frame):
             f"  |  Likely score right {score}/{n} (in top 3 {top3})  |  Over/under 2.5 right {ou}/{n}"
             + (f"  |  HT/FT right {hf}/{hf_n}" if hf_n else "")
             + f"  |  Home team every time {home}/{n}")
+        self._show_profit(played)
+
+    def _show_profit(self, played):
+        """£1 level stakes at Ladbrokes' prices on the played games that had one."""
+        priced = [m for m in played if m.get("price")]
+        if not priced:
+            self.pl_var.set("")
+            return
+
+        def result(m):  # the 90-minute result in Ladbrokes' codes: H / D / A, O / U and HT/FT
+            hs, as_ = self._score90(m["fx"])
+            ht = self._half_time(m["fx"])
+            return (fm.result_code(hs, as_), "O" if hs + as_ > 2.5 else "U", "Y" if hs and as_ else "N",
+                    f"{hs}-{as_}",
+                    f"{fm.result_code(*ht)}/{fm.result_code(hs, as_)}" if ht else None)
+
+        def line(head, pickers):
+            parts = [head]
+            for label, pick in pickers:
+                bets = wins = 0
+                profit = 0.0
+                for m in priced:
+                    o = pick(m)
+                    dec = self._price(m, o)[1] if o else None
+                    res = result(m) if dec else None
+                    if not dec or ("/" in o and not res[-1]):  # HT/FT needs the half-time score
+                        continue
+                    bets += 1
+                    if o in res:
+                        wins += 1
+                        profit += dec - 1
+                    else:
+                        profit -= 1
+                if bets:
+                    parts.append(f"{label}: {wins}/{bets} won, {profit:+.2f}")
+            return "  |  ".join(parts)
+
+        self.pl_var.set(line(
+            f"£1 at Ladbrokes ({len(priced)} of {len(played)} played had a price)",
+            (("Call", lambda m: m["p"]["call"]),
+             ("Value calls", lambda m: m["p"]["call"] if (self._value(m) or 0) > VALUE else None),
+             ("Favourite", lambda m: min("HDA", key=lambda o: self._price(m, o)[1] or 1e9)),
+             ("Home every time", lambda m: "H")))
+            + "\n" + line(
+            "Over / under 2.5",
+            (("O/U call", lambda m: self._ou_call(m)[0]),
+             ("O/U value calls", lambda m: self._ou_call(m)[0] if (self._ou_value(m) or 0) > VALUE else None),
+             ("Over every time", lambda m: "O"),
+             ("Under every time", lambda m: "U")))
+            + "\n" + line(
+            "Both teams to score",
+            (("BTTS call", lambda m: self._btts_call(m)[0]),
+             ("BTTS value calls", lambda m: self._btts_call(m)[0] if (self._btts_value(m) or 0) > VALUE else None),
+             ("Yes every time", lambda m: "Y"),
+             ("No every time", lambda m: "N")))
+            + "\n" + line(
+            "Correct score",
+            (("Likely score", lambda m: m["p"]["score"]),
+             ("Score value calls", lambda m: m["p"]["score"] if (self._score_value(m) or 0) > VALUE else None),
+             ("Favourite", lambda m: min((k for k in m.get("price") or {} if "-" in k),
+                                         key=lambda o: self._price(m, o)[1] or 1e9, default=None)),
+             ("1-1 every time", lambda m: "1-1")))
+            + "\n" + line(
+            "Half-time / full-time",
+            (("HT/FT call", lambda m: m["p"]["htft_call"]),
+             ("HT/FT value calls", lambda m: m["p"]["htft_call"] if (self._htft_value(m) or 0) > VALUE else None),
+             ("Favourite", lambda m: min(lb.HTFT.values(), key=lambda o: self._price(m, o)[1] or 1e9)),
+             ("H/H every time", lambda m: "H/H"))))
 
     def _show_match(self, _=None):
         sel = self.match_tree.selection()
@@ -676,17 +889,45 @@ class FootballPredictFrame(ttk.Frame):
                   ("", f"{fx['home_full']} {pct(p['home'])} ({fm.fair_odds(p['home'])})   "
                        f"Draw {pct(p['draw'])} ({fm.fair_odds(p['draw'])})   "
                        f"{fx['away_full']} {pct(p['away'])} ({fm.fair_odds(p['away'])})\n"),
-                  ("h", "\nMost likely scores (fair odds)\n")]
+                  ]
+        if m.get("price"):
+            names = {"H": fx["home_full"], "D": "Draw", "A": fx["away_full"]}
+            lines.append(("h", "\nLadbrokes (price, value = chance × price)\n"))
+            for o, key in (("H", "home"), ("D", "draw"), ("A", "away")):
+                frac, dec = self._price(m, o)
+                if not dec:
+                    continue
+                v = p[key] * dec
+                lines.append(("up" if v > VALUE else "", f"{names[o]} {frac}  ({dec:.2f})  value {v:.2f}\n"))
+            for o, label, chance in (("O", "Over 2.5 goals", p["over2.5"]),
+                                     ("U", "Under 2.5 goals", 1 - p["over2.5"]),
+                                     ("Y", "Both teams to score: yes", p["btts"]),
+                                     ("N", "Both teams to score: no", 1 - p["btts"])):
+                frac, dec = self._price(m, o)
+                if dec:
+                    v = chance * dec
+                    lines.append(("up" if v > VALUE else "",
+                                  f"{label} {frac}  ({dec:.2f})  value {v:.2f}\n"))
+        lines.append(("h", "\nMost likely scores (fair odds"
+                           + (", Ladbrokes price, value" if m.get("price") else "") + ")\n"))
         for s, v in p["scores"][:10]:
-            lines.append(("", f"{s:>5}   {100 * v:4.1f}%   {fm.fair_odds(v)}\n"))
+            frac, dec = self._price(m, s)
+            lad = f"   {frac:>6} {v * dec:5.2f}" if dec else ""
+            lines.append(("up" if dec and v * dec > VALUE else "",
+                          f"{s:>5}   {100 * v:4.1f}%   {fm.fair_odds(v):>6}{lad}\n"))
         ht = self._half_time(fx) if actual else None
         actual_hf = f"{fm.result_code(*ht)}/{fm.result_code(*actual)}" if ht else None
-        lines.append(("h", "\nHalf-time / full-time (fair odds)\n"))
+        lines.append(("h", "\nHalf-time / full-time (fair odds"
+                           + (", Ladbrokes price, value" if m.get("price") else "") + ")\n"))
         lines.append(("note", "half-time result first: D/H = level at half-time, home win at full time\n"))
         for key, v in sorted(p["htft"].items(), key=lambda kv: -kv[1]):
             h, f = key.split("/")
             tag = ("up" if key == p["htft_call"] else "down") if key == actual_hf else ""
-            lines.append((tag, f"{key}  {100 * v:4.1f}%  {fm.fair_odds(v):>6}   "
+            frac, dec = self._price(m, key)
+            lad = f"{frac:>6} {v * dec:5.2f}   " if dec else ""
+            if dec and v * dec > VALUE and not tag:
+                tag = "up"
+            lines.append((tag, f"{key}  {100 * v:4.1f}%  {fm.fair_odds(v):>6}  {lad} "
                                f"{HTFT_NAMES[h]} at half-time, {HTFT_NAMES[f]} at full time"
                                + ("   ← result" if key == actual_hf else "") + "\n"))
         if ht:
@@ -719,6 +960,9 @@ class FootballPredictFrame(ttk.Frame):
 
     def _sort(self, tree, col, reverse):
         def key(v):
+            if col in ("price", "ou_price", "htft_price", "btts_price", "score_price"):
+                d = lb.decimal(str(v).split()[-1] if str(v) else "")
+                return (0, d) if d else (1, "")
             s = str(v).lstrip("*[").rstrip("%]✓ ").split("-")[0] if col not in ("date", "time") else str(v)
             try:
                 return (0, float(s))
@@ -740,7 +984,11 @@ class FootballPredictFrame(ttk.Frame):
         if not p:
             return
         fields = ["date", "time", "league", "home", "away", "p_home", "p_draw", "p_away", "call",
-                  "fair", "xg_home", "xg_away", "likely_score", "likely_score_p",
+                  "fair", "price_home", "price_draw", "price_away", "call_price",
+                  "price_over2.5", "price_under2.5", "price_btts_yes", "price_btts_no",
+                  "likely_score_price", "htft_call_price",
+                  *[f"price_htft_{h}{f}" for h in "HDA" for f in "HDA"],
+                  "xg_home", "xg_away", "likely_score", "likely_score_p",
                   "score_1", "score_1_p", "score_2", "score_2_p",
                   "score_3", "score_3_p", "over2.5", "btts", "htft_call",
                   *[f"htft_{h}{f}" for h in "HDA" for f in "HDA"], "result_90", "half_time", "espn_id"]
@@ -755,7 +1003,11 @@ class FootballPredictFrame(ttk.Frame):
                     ht = self._half_time(fx) if res else None
                     w.writerow([fx["day"], fx["kickoff"].strftime("%H:%M"), fx["league"], fx["home_full"],
                                 fx["away_full"], f"{pr['home']:.4f}", f"{pr['draw']:.4f}", f"{pr['away']:.4f}",
-                                self._call_text(m), fm.fair_odds(pr["call_p"]), f"{pr['xg_home']:.2f}",
+                                self._call_text(m), fm.fair_odds(pr["call_p"]),
+                                *[self._price(m, o)[0] for o in ("H", "D", "A", pr["call"], "O", "U", "Y", "N", pr["score"],
+                                                                  pr["htft_call"],
+                                                                  *lb.HTFT.values())],
+                                f"{pr['xg_home']:.2f}",
                                 f"{pr['xg_away']:.2f}", pr["score"], f"{pr['score_p']:.4f}",
                                 sc[0][0], f"{sc[0][1]:.4f}", sc[1][0],
                                 f"{sc[1][1]:.4f}", sc[2][0], f"{sc[2][1]:.4f}", f"{pr['over2.5']:.4f}",

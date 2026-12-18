@@ -78,6 +78,7 @@ SportAPI's terms also don't allow passing on its raw data as a feed. If you publ
     python football_model.py --day 2026-12-20                          # football predictions for a day
     python football_data.py                                            # add Scottish League One / Two (football-data.co.uk)
     python sportapi.py                                                 # check your SportAPI key (--add: add its games)
+    python ladbrokes.py 2026-12-20                                     # Ladbrokes football prices for a day
 
 ## The tabs
 
@@ -92,7 +93,8 @@ SportAPI's terms also don't allow passing on its raw data as a feed. If you publ
   (see above). **Add to footieform.csv** keeps your football results file up to date.
 - **Football predictions**: home / draw / away, correct score and half-time / full-time chances
   for coming matches, from a model fitted to `data/footieform.csv`, checked against the results
-  afterwards. Scottish League One and Two, which ESPN no longer lists, come from
+  afterwards, with Ladbrokes' prices and the profit / loss of £1 on each call (home / draw / away,
+  over / under 2.5, both teams to score, correct score and HT/FT). Scottish League One and Two, which ESPN no longer lists, come from
   SportAPI (with your own key) or football-data.co.uk.
 - **Join CSV files**: stack CSV files into one, or append them to an existing file.
 - **CSV to table**: turn a CSV into a searchable, sortable web page (csvtotable).
@@ -122,6 +124,7 @@ page for every tab plus a suggested **Daily routine**.
 | `football_model.py`, `football_predict_gui.py` | the football predictions model (also command line) and its tab |
 | `football_data.py` | Scottish League One and Two results and fixtures from football-data.co.uk |
 | `sportapi.py` | live scores for the same two leagues from SportAPI, with your own key |
+| `ladbrokes.py` | Ladbrokes prices for the football predictions tab (also command line) |
 | `.schema` | raceform's SQLite table definition (a hidden file) |
 | `data/` | scrapes, racecards, picks and the download caches go here (`data/raw/`, `data/football_cache/`) |
 

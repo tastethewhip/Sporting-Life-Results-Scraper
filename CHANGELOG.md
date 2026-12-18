@@ -1,5 +1,23 @@
 # Changelog
 
+## 3.6.0 – 2026-12-18
+
+New
+- **Football predictions: Ladbrokes prices and profit / loss.** Predict and Check results fetch
+  Ladbrokes' prices for every game not yet kicked off (no account needed), and the tab keeps the last
+  price taken before kick-off. Prices aren't saved anywhere.
+- New columns beside each call: **Price** and **Value** (chance × price; over 1.10, in green, means
+  the price looks bigger than the chance) for home / draw / away, and the same for **over / under 2.5
+  goals**, **both teams to score**, the **Likely score** (correct score) and the **HT/FT** double result.
+- Five new lines above the table add up **£1 level stakes** at Ladbrokes' prices on the games played
+  so far: the model's calls, its value calls only, Ladbrokes' favourite, and a simple comparison
+  (home every time, over / under every time, yes / no every time, 1-1 every time, H/H every time).
+  HT/FT bets count only games whose half-time score is known.
+- Click a match to see Ladbrokes' price and value for home / draw / away, over / under 2.5, both teams
+  to score, the top 10 scores and all nine HT/FT double results.
+- **Export picks** includes the prices.
+- `python ladbrokes.py [date]` lists a day's prices on the command line.
+
 ## 3.5.1 – 2026-12-16
 
 Changed
