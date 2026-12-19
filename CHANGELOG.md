@@ -1,5 +1,19 @@
 # Changelog
 
+## 3.6.3 – 2026-12-19
+
+New
+- **Football predictions: £1 profit / loss on the "Results so far" line.** Each count (Call, Likely
+  score, over / under 2.5, HT/FT, home team every time) now ends with "£1 at Ladbrokes +x.xx", like
+  Probable Winners' "£1 at SP", and the line says how many played games had a price.
+- **Ladbrokes prices are saved.** Every price taken before kick-off goes into
+  `data/football_prices/`, one file per day (e.g. `2026-12-19.json`), so the profit / loss is still
+  there after the program is closed and opened again. Delete old files whenever you like.
+
+Fixes
+- Prices are only taken for games that haven't kicked off; a game already in play when Predict was
+  pressed could pick up an in-play price.
+
 ## 3.6.2 – 2026-12-19
 
 New

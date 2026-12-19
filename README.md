@@ -126,7 +126,7 @@ page for every tab plus a suggested **Daily routine**.
 | `sportapi.py` | live scores for the same two leagues from SportAPI, with your own key |
 | `ladbrokes.py` | Ladbrokes prices for the football predictions tab (also command line) |
 | `.schema` | raceform's SQLite table definition (a hidden file) |
-| `data/` | scrapes, racecards, picks and the download caches go here (`data/raw/`, `data/football_cache/`) |
+| `data/` | scrapes, racecards, picks and the download caches go here (`data/raw/`, `data/football_cache/`, `data/football_prices/`) |
 
 Settings are remembered in `~/.config/atrs/`, `~/.csvtotable_gui.json` and `export_config.json`.
 

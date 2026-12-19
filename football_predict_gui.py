@@ -22,6 +22,7 @@ HERE = Path(__file__).resolve().parent
 ALL = "All leagues"
 BACKTEST_DAYS = 120
 BACKTEST_CACHE = HERE / "data" / "football_backtest.json"
+PRICES_DIR = HERE / "data" / "football_prices"  # one file of pre-kick-off Ladbrokes prices per day
 GRID = 6  # score grid shows 0..GRID-1 goals, plus a "GRID+" row and column
 
 MATCH_COLS = [("date", "Date", 85), ("time", "KO", 45), ("league", "League", 140),
@@ -97,7 +98,13 @@ Click a match to see all the prices.
 
 Once a game kicks off Ladbrokes changes or suspends its prices, so the tab keeps the last price it
 fetched before kick-off: press **Check results** shortly before the games start to take the latest
-prices. Games predicted after they've kicked off (e.g. **Yesterday**) have no price.
+prices. Each price fetched before kick-off is saved in **data/football_prices/**, one file per day
+(e.g. 2026-12-19.json), so closing the tab doesn't lose them; delete old files whenever you like.
+Games whose price was never fetched before kick-off have no price.
+
+The **Results so far** line shows, after each count, £1 level stakes at Ladbrokes' price on the
+played games that had one (the Call, the Likely score, the O/U call, the HT/FT call and the
+home team), like Probable Winners' "£1 at SP".
 
 The second line above the table adds up £1 level stakes on games played so far that had a price:
 - **Call**: £1 on every Call.
@@ -430,19 +437,39 @@ class FootballPredictFrame(ttk.Frame):
         return out
 
     def _prices(self, fixtures, start, end):
-        """{fixture id: {"H": "13/8", ...}} from Ladbrokes for fixtures not yet kicked off."""
+        """{fixture id: {"H": "13/8", ...}}: Ladbrokes' prices for fixtures not yet kicked off, saved
+        to PRICES_DIR by day, plus the prices saved earlier for the ones that have."""
         if not fixtures:
             return {}
         self.q.put(("progress", (0.97, "Fetching Ladbrokes prices…")))
-        try:
-            found = lb.match(fixtures, lb.fetch(start, end))
-        except Exception as e:  # no prices shouldn't stop the predictions
-            self.q.put(("log", f"Ladbrokes prices: {type(e).__name__}: {e}"))
-            return {}
-        waiting = sum(f["state"] == "pre" for f in fixtures)
-        if waiting:
-            self.q.put(("log", f"Ladbrokes prices for {len(found)} of {waiting} games not yet kicked off"))
-        return {fid: g["prices"] for fid, g in found.items()}
+        pre = [f for f in fixtures if f["state"] == "pre"]
+        found = {}
+        if pre:
+            try:
+                found = {fid: g["prices"] for fid, g in lb.match(pre, lb.fetch(start, end)).items()}
+            except Exception as e:  # no prices shouldn't stop the predictions
+                self.q.put(("log", f"Ladbrokes prices: {type(e).__name__}: {e}"))
+            self.q.put(("log", f"Ladbrokes prices for {len(found)} of {len(pre)} games not yet kicked off"))
+        out = {}
+        for day in sorted({f["day"] for f in fixtures}):
+            path = PRICES_DIR / f"{day.isoformat()}.json"
+            try:
+                saved = json.loads(path.read_text()) if path.exists() else {}
+            except (OSError, ValueError) as e:
+                self.q.put(("log", f"{path.name}: {type(e).__name__}: {e}"))
+                saved = {}
+            new = {str(f["id"]): found[f["id"]] for f in fixtures if f["day"] == day and f["id"] in found}
+            if new:  # the latest price before kick-off replaces an earlier one
+                saved.update(new)
+                try:
+                    PRICES_DIR.mkdir(parents=True, exist_ok=True)
+                    path.write_text(json.dumps(saved, indent=1))
+                except OSError as e:
+                    self.q.put(("log", f"Saving {path.name}: {type(e).__name__}: {e}"))
+            for f in fixtures:
+                if f["day"] == day and str(f["id"]) in saved:
+                    out[f["id"]] = saved[str(f["id"])]
+        return out
 
     def _backtest(self, path, games):
         """Back-test stats, cached by results file and its time stamp (it takes a while)."""
@@ -479,7 +506,7 @@ class FootballPredictFrame(ttk.Frame):
                 if any(m["fx"].get("source") for m in self.matches):
                     fresh.update({f["id"]: f for f in self._fd_fixtures(self.rows, days[0], days[-1], [])})
                 waiting = [fresh.get(m["fx"]["id"], m["fx"]) for m in self.matches]
-                prices = self._prices([f for f in waiting if f["state"] == "pre"], days[0], days[-1])
+                prices = self._prices(waiting, days[0], days[-1])
                 self.q.put(("checked", (fresh, prices)))
             except InterruptedError:
                 self.q.put(("error", None))
@@ -798,12 +825,47 @@ class FootballPredictFrame(ttk.Frame):
                 hf_n += 1
                 hf += m["p"]["htft_call"] == f"{fm.result_code(*ht)}/{res}"
         n = len(played)
+        priced = [m for m in played if m.get("price")]
+
+        def pl(pick):  # ", £1 at Ladbrokes +x.xx" on the priced games, like Probable Winners' "£1 at SP"
+            bets, _, profit = self._level_stakes(priced, pick)
+            return f", £1 at Ladbrokes {profit:+.2f}" if bets else ""
+
         self.results_var.set(
-            f"Results so far: {n} of {len(shown)} played  |  Call right {right}/{n} ({100 * right / n:.0f}%)"
-            f"  |  Likely score right {score}/{n} (in top 3 {top3})  |  Over/under 2.5 right {ou}/{n}"
-            + (f"  |  HT/FT right {hf}/{hf_n}" if hf_n else "")
-            + f"  |  Home team every time {home}/{n}")
+            f"Results so far: {n} of {len(shown)} played"
+            + (f" ({len(priced)} with a Ladbrokes price)" if priced else "")
+            + f"  |  Call right {right}/{n} ({100 * right / n:.0f}%){pl(lambda m: m['p']['call'])}"
+            f"  |  Likely score right {score}/{n} (in top 3 {top3}){pl(lambda m: m['p']['score'])}"
+            f"  |  Over/under 2.5 right {ou}/{n}{pl(lambda m: self._ou_call(m)[0])}"
+            + (f"  |  HT/FT right {hf}/{hf_n}{pl(lambda m: m['p']['htft_call'])}" if hf_n else "")
+            + f"  |  Home team every time {home}/{n}{pl(lambda m: 'H')}")
         self._show_profit(played)
+
+    def _result_codes(self, m):
+        """The 90-minute result in Ladbrokes' codes: H / D / A, O / U, Y / N, the score and HT/FT."""
+        hs, as_ = self._score90(m["fx"])
+        ht = self._half_time(m["fx"])
+        return (fm.result_code(hs, as_), "O" if hs + as_ > 2.5 else "U", "Y" if hs and as_ else "N",
+                f"{hs}-{as_}",
+                f"{fm.result_code(*ht)}/{fm.result_code(hs, as_)}" if ht else None)
+
+    def _level_stakes(self, priced, pick):
+        """(bets, wins, profit) for £1 on pick(m) at Ladbrokes' price in each priced game."""
+        bets = wins = 0
+        profit = 0.0
+        for m in priced:
+            o = pick(m)
+            dec = self._price(m, o)[1] if o else None
+            res = self._result_codes(m) if dec else None
+            if not dec or ("/" in o and not res[-1]):  # HT/FT needs the half-time score
+                continue
+            bets += 1
+            if o in res:
+                wins += 1
+                profit += dec - 1
+            else:
+                profit -= 1
+        return bets, wins, profit
 
     def _show_profit(self, played):
         """£1 level stakes at Ladbrokes' prices on the played games that had one."""
@@ -812,30 +874,10 @@ class FootballPredictFrame(ttk.Frame):
             self.pl_var.set("")
             return
 
-        def result(m):  # the 90-minute result in Ladbrokes' codes: H / D / A, O / U and HT/FT
-            hs, as_ = self._score90(m["fx"])
-            ht = self._half_time(m["fx"])
-            return (fm.result_code(hs, as_), "O" if hs + as_ > 2.5 else "U", "Y" if hs and as_ else "N",
-                    f"{hs}-{as_}",
-                    f"{fm.result_code(*ht)}/{fm.result_code(hs, as_)}" if ht else None)
-
         def line(head, pickers):
             parts = [head]
             for label, pick in pickers:
-                bets = wins = 0
-                profit = 0.0
-                for m in priced:
-                    o = pick(m)
-                    dec = self._price(m, o)[1] if o else None
-                    res = result(m) if dec else None
-                    if not dec or ("/" in o and not res[-1]):  # HT/FT needs the half-time score
-                        continue
-                    bets += 1
-                    if o in res:
-                        wins += 1
-                        profit += dec - 1
-                    else:
-                        profit -= 1
+                bets, wins, profit = self._level_stakes(priced, pick)
                 if bets:
                     parts.append(f"{label}: {wins}/{bets} won, {profit:+.2f}")
             return "  |  ".join(parts)
