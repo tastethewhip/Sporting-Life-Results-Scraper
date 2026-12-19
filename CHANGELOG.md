@@ -1,5 +1,16 @@
 # Changelog
 
+## 3.6.2 – 2026-12-19
+
+New
+- **Football predictions: Value bet column.** The Call is the likeliest of home / draw / away, and
+  that is hardly ever a draw: a draw's chance seldom goes above 30%, even between evenly matched
+  sides. Value bet looks at all three and shows whichever has the biggest chance × Ladbrokes price,
+  when that is over 1.10 (e.g. "Draw 7/2 (1.35)"), so draws can now be picked when the price is big
+  enough.
+- A new **Value bets** total on the profit / loss line: £1 on every value bet.
+- **Export picks** adds `value_bet` and `value_bet_value` columns.
+
 ## 3.6.1 – 2026-12-19
 
 Fixes

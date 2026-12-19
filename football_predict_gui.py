@@ -28,6 +28,7 @@ MATCH_COLS = [("date", "Date", 85), ("time", "KO", 45), ("league", "League", 140
               ("home", "Home", 160), ("away", "Away", 160), ("p_home", "Home %", 55),
               ("p_draw", "Draw %", 55), ("p_away", "Away %", 55), ("call", "Call", 150),
               ("fair", "Fair", 50), ("price", "Price", 55), ("value", "Value", 50),
+              ("value_bet", "Value bet", 170),
               ("score", "Likely score", 75), ("score_p", "Score %", 60),
               ("score_price", "Score price", 75), ("score_value", "Score value", 75),
               ("over", "O2.5 %", 55),
@@ -86,6 +87,10 @@ footieform.csv and tried on the following week's games, which is a fair idea of 
 **Predict** and **Check results** also fetch Ladbrokes' home / draw / away prices for games that
 haven't kicked off. **Price** is Ladbrokes' price for the Call and **Value** is the Call's chance ×
 that price (as a decimal): over 1.10 (green text) means the price looks bigger than the chance.
+**Value bet** looks at home, draw and away together and shows whichever has the biggest chance ×
+price, when that is over 1.10, e.g. "Draw 7/2 (1.15)". The Call is hardly ever a draw: a draw's
+chance seldom goes above 30% (two evenly matched sides still win more often than they draw), so a
+draw is almost never the likeliest result. A 30% draw at 7/2 is still value, and Value bet shows it.
 **O/U price** is Ladbrokes' price for the over / under 2.5 goals call (Over when O2.5 % is
 over 50%, otherwise Under) and **O/U value** is that call's chance × price, worked out the same way.
 Click a match to see all the prices.
@@ -97,6 +102,7 @@ prices. Games predicted after they've kicked off (e.g. **Yesterday**) have no pr
 The second line above the table adds up £1 level stakes on games played so far that had a price:
 - **Call**: £1 on every Call.
 - **Value calls**: £1 on the Calls whose Value is over 1.10.
+- **Value bets**: £1 on every Value bet (home, draw or away).
 - **Favourite**: £1 on Ladbrokes' favourite (shortest price) every time.
 - **Home every time**: £1 on the home team every time.
 
@@ -261,7 +267,7 @@ class FootballPredictFrame(ttk.Frame):
         for key, title, width in cols:
             tree.heading(key, text=title, command=lambda k=key, t=tree: self._sort(t, k, False))
             tree.column(key, width=width, stretch=key in stretch,
-                        anchor="w" if key in ("league", "home", "away", "call", "h") else "center")
+                        anchor="w" if key in ("league", "home", "away", "call", "value_bet", "h") else "center")
         ys = ttk.Scrollbar(frame, orient="vertical", command=tree.yview)
         xs = ttk.Scrollbar(frame, orient="horizontal", command=tree.xview)
         tree.configure(yscrollcommand=ys.set, xscrollcommand=xs.set)
@@ -660,6 +666,28 @@ class FootballPredictFrame(ttk.Frame):
         dec = self._price(m, m["p"]["call"])[1]
         return m["p"]["call_p"] * dec if dec else None
 
+    def _value_bet(self, m):
+        """("H" / "D" / "A", value) for whichever of home, draw and away has the biggest
+        chance × price, if that is over VALUE; None otherwise (or without prices). Unlike the Call
+        this can be a draw: a 30% draw is the likeliest result in hardly any game, but at 7/2 it
+        is value."""
+        p = m["p"]
+        vals = {o: p[k] * dec for o, k in (("H", "home"), ("D", "draw"), ("A", "away"))
+                if (dec := self._price(m, o)[1])}
+        if not vals:
+            return None
+        o = max(vals, key=vals.get)
+        return (o, vals[o]) if vals[o] > VALUE else None
+
+    def _value_bet_text(self, m):
+        vb = self._value_bet(m)
+        if not vb:
+            return ""
+        o, v = vb
+        fx = m["fx"]
+        name = fx["home_full"] if o == "H" else fx["away_full"] if o == "A" else "Draw"
+        return f"{name} {self._price(m, o)[0]} ({v:.2f})"
+
     @staticmethod
     def _ou_call(m):
         """("O", chance) or ("U", chance): the likelier side of over / under 2.5 goals."""
@@ -740,7 +768,7 @@ class FootballPredictFrame(ttk.Frame):
                 fx["day"].isoformat(), fx["kickoff"].strftime("%H:%M"), fx["league"],
                 fx["home_full"], fx["away_full"], pct(p["home"]), pct(p["draw"]), pct(p["away"]),
                 self._call_text(m), fm.fair_odds(p["call_p"]), self._price(m, p["call"])[0],
-                f"{value:.2f}" if value else "", p["score"],
+                f"{value:.2f}" if value else "", self._value_bet_text(m), p["score"],
                 f"{100 * p['score_p']:.1f}%", self._price(m, p["score"])[0],
                 f"{sc_value:.2f}" if sc_value else "", pct(p["over2.5"]), self._ou_text(m),
                 f"{ou_value:.2f}" if ou_value else "", pct(p["btts"]), self._btts_text(m),
@@ -816,6 +844,7 @@ class FootballPredictFrame(ttk.Frame):
             f"£1 at Ladbrokes ({len(priced)} of {len(played)} played had a price)",
             (("Call", lambda m: m["p"]["call"]),
              ("Value calls", lambda m: m["p"]["call"] if (self._value(m) or 0) > VALUE else None),
+             ("Value bets", lambda m: (self._value_bet(m) or (None,))[0]),
              ("Favourite", lambda m: min("HDA", key=lambda o: self._price(m, o)[1] or 1e9)),
              ("Home every time", lambda m: "H")))
             + "\n" + line(
@@ -984,7 +1013,7 @@ class FootballPredictFrame(ttk.Frame):
         if not p:
             return
         fields = ["date", "time", "league", "home", "away", "p_home", "p_draw", "p_away", "call",
-                  "fair", "price_home", "price_draw", "price_away", "call_price",
+                  "fair", "price_home", "price_draw", "price_away", "call_price", "value_bet", "value_bet_value",
                   "price_over2.5", "price_under2.5", "price_btts_yes", "price_btts_no",
                   "likely_score_price", "htft_call_price",
                   *[f"price_htft_{h}{f}" for h in "HDA" for f in "HDA"],
@@ -999,12 +1028,16 @@ class FootballPredictFrame(ttk.Frame):
                 for m in rows:
                     fx, pr = m["fx"], m["p"]
                     sc = pr["scores"]
+                    vb = self._value_bet(m)
                     res = "-".join(map(str, self._score90(fx))) if self._played(fx) else ""
                     ht = self._half_time(fx) if res else None
                     w.writerow([fx["day"], fx["kickoff"].strftime("%H:%M"), fx["league"], fx["home_full"],
                                 fx["away_full"], f"{pr['home']:.4f}", f"{pr['draw']:.4f}", f"{pr['away']:.4f}",
                                 self._call_text(m), fm.fair_odds(pr["call_p"]),
-                                *[self._price(m, o)[0] for o in ("H", "D", "A", pr["call"], "O", "U", "Y", "N", pr["score"],
+                                *[self._price(m, o)[0] for o in ("H", "D", "A", pr["call"])],
+                                {"H": "Home", "D": "Draw", "A": "Away"}[vb[0]] if vb else "",
+                                f"{vb[1]:.2f}" if vb else "",
+                                *[self._price(m, o)[0] for o in ("O", "U", "Y", "N", pr["score"],
                                                                   pr["htft_call"],
                                                                   *lb.HTFT.values())],
                                 f"{pr['xg_home']:.2f}",

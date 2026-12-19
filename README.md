@@ -94,7 +94,7 @@ SportAPI's terms also don't allow passing on its raw data as a feed. If you publ
 - **Football predictions**: home / draw / away, correct score and half-time / full-time chances
   for coming matches, from a model fitted to `data/footieform.csv`, checked against the results
   afterwards, with Ladbrokes' prices and the profit / loss of £1 on each call (home / draw / away,
-  over / under 2.5, both teams to score, correct score and HT/FT). Scottish League One and Two, which ESPN no longer lists, come from
+  over / under 2.5, both teams to score, correct score and HT/FT), and a value bet (home, draw or away) when a price beats the chance. Scottish League One and Two, which ESPN no longer lists, come from
   SportAPI (with your own key) or football-data.co.uk.
 - **Join CSV files**: stack CSV files into one, or append them to an existing file.
 - **CSV to table**: turn a CSV into a searchable, sortable web page (csvtotable).
