@@ -1,5 +1,13 @@
 # Changelog
 
+## 3.6.1 – 2026-12-19
+
+Fixes
+- **Results scraper: British races before about 2017 were left out with "UK and Irish meetings
+  only".** Sporting Life lists older British courses under "United Kingdom" rather than England,
+  Scotland or Wales, so the filter dropped them and only the Irish races came through. They are now
+  kept, and those races get the Racing TV replay link too.
+
 ## 3.6.0 – 2026-12-18
 
 New
