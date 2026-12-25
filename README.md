@@ -142,6 +142,18 @@ Settings are remembered in `~/.config/atrs/`, `~/.csvtotable_gui.json` and `expo
   a free Racing TV login will do). At The Races replays open on attheraces.com (log in there).
   Right-click a race in Scrape results to choose the site.
 
+## Support the software
+
+This program is free and open source, and it will stay that way. I write and maintain it in my own
+time. If it saves you some of yours, you can [buy me a coffee](https://ko-fi.com/derekreid).
+
+Donations go towards the software only. They don't buy data, tips or extra features, and everyone
+gets the same program. Bug reports are just as welcome.
+
+**Need something built?** I take on small paid jobs in Python: desktop data tools, CSV / SQLite /
+Parquet clean-up, forecasting models, and changes to this program. Jobs use data you own or have a
+licence for, at a fixed price agreed first. [Tell me what you need](mailto:ziggystardust@riseup.net).
+
 ## Licence
 
 GPL-3.0, see `LICENSE`.
